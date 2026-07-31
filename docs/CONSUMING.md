@@ -68,7 +68,7 @@ dependencies {
     implementation("io.github.daisycatts:punishbridge-provider-litebans:2.0.0")
     implementation("io.github.daisycatts:punishbridge-provider-advancedban:2.0.0")
     implementation("io.github.daisycatts:punishbridge-provider-essentialsx:2.0.0")
-    // implementation("io.github.daisycatts:punishbridge-provider-libertybans:2.0.0") // AGPL
+    // implementation("io.github.daisycatts:punishbridge-provider-libertybans:2.0.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 }
@@ -96,8 +96,8 @@ dependencies {
 Use the same tag (e.g. `v2.0.0`, or a commit hash) on every module so versions stay aligned.
 
 > **Licensing:** `punishbridge-paper`, `-api`, `-testkit`, `-provider-litebans` are **Apache-2.0**.
-> `-provider-advancedban` and `-provider-essentialsx` are **GPL-3.0**; `-provider-libertybans` is
-> **AGPL-3.0**. Bundling a GPL/AGPL adapter affects your plugin's license obligations.
+> Every module here is Apache-2.0, adapters included, so any of them may be bundled in a
+> proprietary plugin. See [module licensing](LICENSES/README.md).
 
 ---
 

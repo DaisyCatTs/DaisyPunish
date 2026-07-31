@@ -69,8 +69,8 @@ dependencies {
 ```
 
 > Adapter licensing: `punishbridge-paper`/`-api`/`-testkit`/`-provider-litebans` are **Apache-2.0**;
-> `-provider-advancedban`/`-provider-essentialsx` are **GPL-3.0**; `-provider-libertybans` is
-> **AGPL-3.0**. See [module licensing](LICENSES/README.md) before bundling a GPL/AGPL adapter.
+> Every module here is Apache-2.0, adapters included, so any of them may be bundled in a
+> proprietary plugin. See [module licensing](LICENSES/README.md).
 
 ## Quick start (Kotlin)
 
