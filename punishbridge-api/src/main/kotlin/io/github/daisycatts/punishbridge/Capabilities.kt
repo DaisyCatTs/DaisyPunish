@@ -65,6 +65,30 @@ public data class ProviderCapabilities(
 ) {
     public fun supports(request: CapabilityRequest): Boolean = entries.any { it.supports(request) }
 
+    /**
+     * Answers the same question the bridge asks before it delegates [request], so a consumer can
+     * decide whether to offer the action at all instead of discovering [BridgeOutcome.Unsupported]
+     * after the fact.
+     */
+    public fun supports(request: PunishmentRequest): Boolean = supports(request.capabilityRequest())
+
+    /** As [supports], for a revocation. Reference selectors resolve at the provider, so they always report `true`. */
+    public fun supports(request: RevocationRequest): Boolean =
+        when (val selector = request.selector) {
+            is RevocationSelector.ByReference -> true
+            is RevocationSelector.ByTarget -> supports(selector.capabilityRequest())
+        }
+
+    /** As [supports], for a query. A query is only supported when *every* requested kind is. */
+    public fun supports(query: PunishmentQuery): Boolean = query.capabilityRequests().all(::supports)
+
+    /**
+     * The punishment kinds this provider can handle for [operation], ignoring target/duration/scope.
+     * Intended for building a moderation UI; confirm the exact action with [supports] before acting.
+     */
+    public fun supportedKinds(operation: PunishmentOperation): Set<PunishmentKind> =
+        entries.filter { it.operation == operation }.mapTo(mutableSetOf()) { it.kind }
+
     public companion object {
         @JvmField
         public val NONE: ProviderCapabilities = ProviderCapabilities(emptySet())
@@ -98,3 +122,18 @@ public fun PunishmentScope.mode(): ScopeMode =
         PunishmentScope.Global -> ScopeMode.GLOBAL
         is PunishmentScope.NamedServer -> ScopeMode.NAMED_SERVER
     }
+
+/**
+ * The capability this request needs. The bridge gates on exactly this value, so a consumer that
+ * pre-checks with it can never be surprised by [BridgeOutcome.Unsupported] at call time.
+ */
+public fun PunishmentRequest.capabilityRequest(): CapabilityRequest =
+    CapabilityRequest(PunishmentOperation.ISSUE, kind, target.kind(), duration.mode(), scope.mode())
+
+/** The capability a by-target revocation needs. Duration is irrelevant when undoing a punishment. */
+public fun RevocationSelector.ByTarget.capabilityRequest(): CapabilityRequest =
+    CapabilityRequest(PunishmentOperation.REVOKE, kind, target.kind(), null, scope.mode())
+
+/** The capabilities a query needs — one per requested kind, all of which must be supported. */
+public fun PunishmentQuery.capabilityRequests(): Set<CapabilityRequest> =
+    kinds.mapTo(mutableSetOf()) { CapabilityRequest(PunishmentOperation.QUERY, it, target.kind(), null, scope.mode()) }

@@ -173,6 +173,9 @@ public final class io/github/daisycatts/punishbridge/BridgeOutcomeKt {
 }
 
 public final class io/github/daisycatts/punishbridge/CapabilitiesKt {
+	public static final fun capabilityRequest (Lio/github/daisycatts/punishbridge/PunishmentRequest;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
+	public static final fun capabilityRequest (Lio/github/daisycatts/punishbridge/RevocationSelector$ByTarget;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
+	public static final fun capabilityRequests (Lio/github/daisycatts/punishbridge/PunishmentQuery;)Ljava/util/Set;
 	public static final fun kind (Lio/github/daisycatts/punishbridge/PunishmentTarget;)Lio/github/daisycatts/punishbridge/TargetKind;
 	public static final fun mode (Lio/github/daisycatts/punishbridge/PunishmentDuration;)Lio/github/daisycatts/punishbridge/DurationMode;
 	public static final fun mode (Lio/github/daisycatts/punishbridge/PunishmentScope;)Lio/github/daisycatts/punishbridge/ScopeMode;
@@ -293,7 +296,11 @@ public final class io/github/daisycatts/punishbridge/ProviderCapabilities {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEntries ()Ljava/util/Set;
 	public fun hashCode ()I
+	public final fun supportedKinds (Lio/github/daisycatts/punishbridge/PunishmentOperation;)Ljava/util/Set;
 	public final fun supports (Lio/github/daisycatts/punishbridge/CapabilityRequest;)Z
+	public final fun supports (Lio/github/daisycatts/punishbridge/PunishmentQuery;)Z
+	public final fun supports (Lio/github/daisycatts/punishbridge/PunishmentRequest;)Z
+	public final fun supports (Lio/github/daisycatts/punishbridge/RevocationRequest;)Z
 	public fun toString ()Ljava/lang/String;
 }
 
