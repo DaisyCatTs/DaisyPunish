@@ -2,11 +2,13 @@ package io.github.daisycatts.punishbridge.paper
 
 import io.github.daisycatts.punishbridge.BridgeEvent
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.OperationReceipt
 import io.github.daisycatts.punishbridge.ProviderCapabilities
 import io.github.daisycatts.punishbridge.ProviderDescriptor
 import io.github.daisycatts.punishbridge.ProviderTier
 import io.github.daisycatts.punishbridge.PunishmentBridge
+import io.github.daisycatts.punishbridge.PunishmentOperation
 import io.github.daisycatts.punishbridge.PunishmentQuery
 import io.github.daisycatts.punishbridge.PunishmentRecord
 import io.github.daisycatts.punishbridge.PunishmentRequest
@@ -87,8 +89,12 @@ public class PaperPunishmentBridge private constructor(
             return BridgeOutcome.Rejected("Punishment reference belongs to provider ${selector.reference.providerId}")
         }
         if (selector is RevocationSelector.ByTarget) {
-            val requested = selector.capabilityRequest()
+            val requested = selector.capabilityRequest(request.broadcast)
             if (!capabilities.supports(requested)) return BridgeOutcome.Unsupported(requested)
+        } else if (request.broadcast == BroadcastPolicy.SILENT && !capabilities.supportsSilent(PunishmentOperation.REVOKE)) {
+            // A reference names a punishment only the provider can resolve, so there is no capability
+            // to report Unsupported with — but refusing is still better than broadcasting the undo.
+            return BridgeOutcome.Rejected("${provider.displayName} cannot revoke silently")
         }
         val lockKey =
             when (selector) {

@@ -2,6 +2,7 @@ package io.github.daisycatts.punishbridge.provider.litebans
 
 import io.github.daisycatts.punishbridge.BridgeEvent
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.Capability
 import io.github.daisycatts.punishbridge.DataFidelity
 import io.github.daisycatts.punishbridge.DurationMode
@@ -159,6 +160,8 @@ public class LiteBansProvider(
             val durations = setOf(DurationMode.PERMANENT, DurationMode.TEMPORARY)
             val currentOnly = setOf(ScopeMode.CURRENT_SERVER)
             val queryScopes = setOf(ScopeMode.CURRENT_SERVER, ScopeMode.GLOBAL, ScopeMode.NAMED_SERVER)
+            // Every LiteBans punishment and undo command takes the `-s` flag.
+            val silenceable = setOf(BroadcastPolicy.NORMAL, BroadcastPolicy.SILENT)
 
             fun cap(
                 operation: PunishmentOperation,
@@ -166,7 +169,8 @@ public class LiteBansProvider(
                 targets: Set<TargetKind>,
                 durationModes: Set<DurationMode>,
                 scopes: Set<ScopeMode>,
-            ): Capability = Capability(operation, kind, targets, durationModes, scopes, EventFidelity.PARTIAL_LOCAL)
+                broadcastPolicies: Set<BroadcastPolicy> = setOf(BroadcastPolicy.NORMAL),
+            ): Capability = Capability(operation, kind, targets, durationModes, scopes, EventFidelity.PARTIAL_LOCAL, broadcastPolicies)
 
             return buildSet {
                 for (kind in PunishmentKind.entries) {
@@ -176,10 +180,10 @@ public class LiteBansProvider(
                             PunishmentKind.WARNING, PunishmentKind.KICK -> playerTargets
                         }
                     val issueDurations = if (kind == PunishmentKind.KICK) setOf(DurationMode.PERMANENT) else durations
-                    add(cap(PunishmentOperation.ISSUE, kind, targets, issueDurations, currentOnly))
+                    add(cap(PunishmentOperation.ISSUE, kind, targets, issueDurations, currentOnly, silenceable))
                     add(cap(PunishmentOperation.OBSERVE_EXTERNAL, kind, targets, issueDurations, queryScopes))
                     if (kind != PunishmentKind.KICK) {
-                        add(cap(PunishmentOperation.REVOKE, kind, targets, durations, currentOnly))
+                        add(cap(PunishmentOperation.REVOKE, kind, targets, durations, currentOnly, silenceable))
                         add(cap(PunishmentOperation.QUERY, kind, targets, durations, queryScopes))
                     }
                 }
@@ -188,41 +192,53 @@ public class LiteBansProvider(
     }
 }
 
+/**
+ * LiteBans expresses silence as the `-s` command flag, which limits the broadcast to holders of
+ * `litebans.notify.silent`. The flag sits directly after the command word so it is never mistaken
+ * for part of the reason.
+ */
+private fun BroadcastPolicy.liteBansFlag(): String = if (this == BroadcastPolicy.SILENT) " -s" else ""
+
 internal fun PunishmentRequest.toLiteBansCommand(): String {
     val targetValue = target.commandTarget()
+    val flag = broadcast.liteBansFlag()
     val durationValue =
         when (val value = duration) {
             PunishmentDuration.Permanent -> "perm"
             is PunishmentDuration.Temporary -> "${value.duration.seconds}s"
         }
     return when (kind) {
-        PunishmentKind.BAN -> "${if (target is PunishmentTarget.Player) "ban" else "ipban"} $targetValue $durationValue $reason"
-        PunishmentKind.MUTE -> "${if (target is PunishmentTarget.Player) "mute" else "ipmute"} $targetValue $durationValue $reason"
-        PunishmentKind.WARNING -> "warn $targetValue $durationValue $reason"
-        PunishmentKind.KICK -> "kick $targetValue $reason"
+        PunishmentKind.BAN ->
+            "${if (target is PunishmentTarget.Player) "ban" else "ipban"}$flag $targetValue $durationValue $reason"
+        PunishmentKind.MUTE ->
+            "${if (target is PunishmentTarget.Player) "mute" else "ipmute"}$flag $targetValue $durationValue $reason"
+        PunishmentKind.WARNING -> "warn$flag $targetValue $durationValue $reason"
+        PunishmentKind.KICK -> "kick$flag $targetValue $reason"
     }
 }
 
-private fun RevocationRequest.toCommand(): String? =
-    when (val value = selector) {
+internal fun RevocationRequest.toCommand(): String? {
+    val flag = broadcast.liteBansFlag()
+    return when (val value = selector) {
         is RevocationSelector.ByReference -> {
             val parts = value.reference.externalId.split(':', limit = 2)
             if (parts.size != 2) return null
             when (parts[0]) {
-                "ban" -> "unban --id ${parts[1]}"
-                "mute" -> "unmute --id ${parts[1]}"
-                "warn" -> "unwarn ${parts[1]}"
+                "ban" -> "unban$flag --id ${parts[1]}"
+                "mute" -> "unmute$flag --id ${parts[1]}"
+                "warn" -> "unwarn$flag ${parts[1]}"
                 else -> null
             }
         }
         is RevocationSelector.ByTarget ->
             when (value.kind) {
-                PunishmentKind.BAN -> "unban ${value.target.commandTarget()}"
-                PunishmentKind.MUTE -> "unmute ${value.target.commandTarget()}"
-                PunishmentKind.WARNING -> "clearwarnings ${value.target.commandTarget()}"
+                PunishmentKind.BAN -> "unban$flag ${value.target.commandTarget()}"
+                PunishmentKind.MUTE -> "unmute$flag ${value.target.commandTarget()}"
+                PunishmentKind.WARNING -> "clearwarnings$flag ${value.target.commandTarget()}"
                 PunishmentKind.KICK -> null
             }
     }
+}
 
 private fun PunishmentTarget.commandTarget(): String =
     when (this) {

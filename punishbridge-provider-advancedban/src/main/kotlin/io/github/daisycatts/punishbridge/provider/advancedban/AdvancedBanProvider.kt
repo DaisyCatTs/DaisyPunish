@@ -1,6 +1,7 @@
 package io.github.daisycatts.punishbridge.provider.advancedban
 
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.Capability
 import io.github.daisycatts.punishbridge.DataFidelity
 import io.github.daisycatts.punishbridge.DurationMode
@@ -78,7 +79,8 @@ public class AdvancedBanProvider(
                     type,
                     request.endEpochMillis(),
                     null,
-                    false,
+                    // AdvancedBan's trailing `silent` flag skips Punishment#announce.
+                    request.broadcast == BroadcastPolicy.SILENT,
                 )
             }
             BridgeOutcome.Success(OperationReceipt(descriptor.id, correlationId, ReceiptStatus.APPLIED))
@@ -87,6 +89,7 @@ public class AdvancedBanProvider(
     override suspend fun revoke(request: RevocationRequest): BridgeOutcome<RevocationReceipt> =
         runProviderOperation("revoke punishment") {
             val correlationId = UUID.randomUUID()
+            val undoOperator = request.undoOperatorName()
             val count =
                 withContext(context.blockingDispatcher) {
                     when (val selector = request.selector) {
@@ -97,7 +100,7 @@ public class AdvancedBanProvider(
                                     .toIntOrNull()
                                     ?: return@withContext 0
                             val punishment = PunishmentManager.get().getPunishment(id) ?: return@withContext 0
-                            punishment.delete(request.actor.operatorName(), false, true)
+                            punishment.delete(undoOperator, false, true)
                             1
                         }
                         is RevocationSelector.ByTarget -> {
@@ -107,7 +110,7 @@ public class AdvancedBanProvider(
                                 targets
                                     .flatMap { PunishmentManager.get().getPunishments(it, basicType, true) }
                                     .distinctBy { it.id }
-                            punishments.forEach { it.delete(request.actor.operatorName(), punishments.size > 1, true) }
+                            punishments.forEach { it.delete(undoOperator, punishments.size > 1, true) }
                             punishments.size
                         }
                     }
@@ -168,22 +171,33 @@ public class AdvancedBanProvider(
             val banTargets = setOf(TargetKind.PLAYER, TargetKind.ADDRESS, TargetKind.PLAYER_AND_ADDRESS)
             val durations = setOf(DurationMode.PERMANENT, DurationMode.TEMPORARY)
             val currentOnly = setOf(ScopeMode.CURRENT_SERVER)
+            val silenceable = setOf(BroadcastPolicy.NORMAL, BroadcastPolicy.SILENT)
 
             fun cap(
                 operation: PunishmentOperation,
                 kind: PunishmentKind,
                 targets: Set<TargetKind>,
                 durationModes: Set<DurationMode>,
-            ): Capability = Capability(operation, kind, targets, durationModes, currentOnly, EventFidelity.AUTHORITATIVE_LOCAL)
+                broadcastPolicies: Set<BroadcastPolicy> = setOf(BroadcastPolicy.NORMAL),
+            ): Capability =
+                Capability(
+                    operation,
+                    kind,
+                    targets,
+                    durationModes,
+                    currentOnly,
+                    EventFidelity.AUTHORITATIVE_LOCAL,
+                    broadcastPolicies,
+                )
 
             return buildSet {
                 for (kind in PunishmentKind.entries) {
                     val targets = if (kind == PunishmentKind.BAN) banTargets else player
                     val issueDurations = if (kind == PunishmentKind.KICK) setOf(DurationMode.PERMANENT) else durations
-                    add(cap(PunishmentOperation.ISSUE, kind, targets, issueDurations))
+                    add(cap(PunishmentOperation.ISSUE, kind, targets, issueDurations, silenceable))
                     add(cap(PunishmentOperation.OBSERVE_EXTERNAL, kind, targets, issueDurations))
                     if (kind != PunishmentKind.KICK) {
-                        add(cap(PunishmentOperation.REVOKE, kind, targets, durations))
+                        add(cap(PunishmentOperation.REVOKE, kind, targets, durations, silenceable))
                         add(cap(PunishmentOperation.QUERY, kind, targets, durations))
                     }
                 }
@@ -239,6 +253,14 @@ private fun PunishmentActor.operatorName(): String =
         is PunishmentActor.Player -> username
         is PunishmentActor.System -> componentName
     }
+
+/**
+ * `Punishment#delete` has no silent flag — its middle argument is the mass-clear marker forwarded to
+ * `RevokePunishmentEvent`, and the un-punish notification is emitted only when the operator is
+ * non-null. Dropping the operator is therefore how AdvancedBan expresses a silent undo; AdvancedBan
+ * does not persist the revoking operator either way, so nothing else is lost.
+ */
+private fun RevocationRequest.undoOperatorName(): String? = if (broadcast == BroadcastPolicy.SILENT) null else actor.operatorName()
 
 private fun PunishmentRequest.endEpochMillis(): Long =
     when (val value = duration) {

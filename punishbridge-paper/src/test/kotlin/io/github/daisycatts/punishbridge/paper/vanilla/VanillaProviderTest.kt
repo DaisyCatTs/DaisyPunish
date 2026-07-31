@@ -3,6 +3,7 @@ package io.github.daisycatts.punishbridge.paper.vanilla
 import com.destroystokyo.paper.profile.PlayerProfile
 import io.github.daisycatts.punishbridge.BridgeEvent
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.PunishmentKind
 import io.github.daisycatts.punishbridge.PunishmentOperation
 import io.github.daisycatts.punishbridge.PunishmentReference
@@ -23,6 +24,7 @@ import org.bukkit.plugin.Plugin
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
@@ -70,6 +72,30 @@ class VanillaProviderTest {
         )
         assertFalse(PunishmentKind.MUTE in provider.capabilities.supportedKinds(PunishmentOperation.REVOKE))
     }
+
+    @Test
+    fun `paper has no punishment broadcast to suppress, so silence is offered rather than refused`() {
+        val silentBan =
+            PunishmentRequest(PunishmentKind.BAN, player(), reason = "Automated test", broadcast = BroadcastPolicy.SILENT)
+
+        assertTrue(provider.capabilities.supports(silentBan))
+        assertTrue(provider.capabilities.supportsSilent(PunishmentOperation.ISSUE))
+        assertTrue(provider.capabilities.supportsSilent(PunishmentOperation.REVOKE))
+    }
+
+    @Test
+    fun `a silent revocation still pardons the ban`() =
+        runBlocking {
+            @Suppress("UNCHECKED_CAST")
+            val entry = mock(BanEntry::class.java) as BanEntry<PlayerProfile>
+            `when`(profileBans.getBanEntry(profile)).thenReturn(entry)
+            val selector = RevocationSelector.ByTarget(player(), PunishmentKind.BAN)
+
+            val request = RevocationRequest(selector, broadcast = BroadcastPolicy.SILENT)
+
+            assertEquals(1, provider.revoke(request).receipt().revokedCount)
+            verify(profileBans).pardon(profile)
+        }
 
     @Test
     fun `a mute that reaches the provider is reported unsupported, not failed`() =

@@ -3,6 +3,7 @@ package io.github.daisycatts.punishbridge.paper.vanilla
 import com.destroystokyo.paper.profile.PlayerProfile
 import io.github.daisycatts.punishbridge.BridgeEvent
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.Capability
 import io.github.daisycatts.punishbridge.DataFidelity
 import io.github.daisycatts.punishbridge.DurationMode
@@ -228,6 +229,15 @@ public class VanillaProvider(
     override fun close(): Unit = Unit
 
     private companion object {
+        /**
+         * Paper has no punishment broadcast to suppress: this adapter writes to `BanList` and calls
+         * `Player#kick` directly, never `/ban` or `/kick`, so the vanilla announcement those commands
+         * produce never happens. Both policies therefore behave identically — which also means this
+         * adapter cannot produce a public announcement when one is wanted. A kick still emits the
+         * ordinary "left the game" quit message, the same as any disconnect; it names no reason.
+         */
+        val eitherPolicy: Set<BroadcastPolicy> = setOf(BroadcastPolicy.NORMAL, BroadcastPolicy.SILENT)
+
         fun buildCapabilities(): Set<Capability> {
             val banTargets = setOf(TargetKind.PLAYER, TargetKind.ADDRESS, TargetKind.PLAYER_AND_ADDRESS)
             val kickTargets = setOf(TargetKind.PLAYER, TargetKind.PLAYER_AND_ADDRESS)
@@ -239,7 +249,7 @@ public class VanillaProvider(
                 kind: PunishmentKind,
                 targets: Set<TargetKind>,
                 durationModes: Set<DurationMode>,
-            ): Capability = Capability(operation, kind, targets, durationModes, currentOnly, EventFidelity.BRIDGE_ONLY)
+            ): Capability = Capability(operation, kind, targets, durationModes, currentOnly, EventFidelity.BRIDGE_ONLY, eitherPolicy)
 
             return buildSet {
                 for (operation in setOf(PunishmentOperation.ISSUE, PunishmentOperation.REVOKE, PunishmentOperation.QUERY)) {

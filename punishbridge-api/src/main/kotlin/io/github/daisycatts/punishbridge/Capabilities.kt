@@ -36,12 +36,30 @@ public enum class ProviderTier {
     SYSTEM,
 }
 
+/**
+ * Whether the backing punishment plugin announces the operation to the server.
+ *
+ * [NORMAL] leaves the announcement to the provider's own configuration, which for every dedicated
+ * provider means a public broadcast. [SILENT] asks the provider to suppress that public broadcast;
+ * staff-only notifications and the provider's own logs are unaffected.
+ *
+ * A [SILENT] request is never quietly downgraded. When the selected provider cannot suppress the
+ * broadcast the request is refused before it reaches the provider, so an automated moderator that
+ * must not republish an incident to the players who witnessed it can tell the difference between
+ * "punished quietly" and "cannot punish quietly".
+ */
+public enum class BroadcastPolicy {
+    NORMAL,
+    SILENT,
+}
+
 public data class CapabilityRequest(
     public val operation: PunishmentOperation,
     public val kind: PunishmentKind,
     public val targetKind: TargetKind,
     public val durationMode: DurationMode? = null,
     public val scopeMode: ScopeMode = ScopeMode.CURRENT_SERVER,
+    public val broadcast: BroadcastPolicy = BroadcastPolicy.NORMAL,
 )
 
 public data class Capability(
@@ -51,13 +69,15 @@ public data class Capability(
     public val durationModes: Set<DurationMode>,
     public val scopeModes: Set<ScopeMode>,
     public val eventFidelity: EventFidelity,
+    public val broadcastPolicies: Set<BroadcastPolicy> = setOf(BroadcastPolicy.NORMAL),
 ) {
     public fun supports(request: CapabilityRequest): Boolean =
         operation == request.operation &&
             kind == request.kind &&
             request.targetKind in targetKinds &&
             (request.durationMode == null || request.durationMode in durationModes) &&
-            request.scopeMode in scopeModes
+            request.scopeMode in scopeModes &&
+            request.broadcast in broadcastPolicies
 }
 
 public data class ProviderCapabilities(
@@ -72,11 +92,16 @@ public data class ProviderCapabilities(
      */
     public fun supports(request: PunishmentRequest): Boolean = supports(request.capabilityRequest())
 
-    /** As [supports], for a revocation. Reference selectors resolve at the provider, so they always report `true`. */
+    /**
+     * As [supports], for a revocation. Which punishment a reference selector names is only knowable
+     * at the provider, so those report `true` — except for a [BroadcastPolicy.SILENT] revocation,
+     * where the provider either has a way to suppress the broadcast or it does not.
+     */
     public fun supports(request: RevocationRequest): Boolean =
         when (val selector = request.selector) {
-            is RevocationSelector.ByReference -> true
-            is RevocationSelector.ByTarget -> supports(selector.capabilityRequest())
+            is RevocationSelector.ByReference ->
+                request.broadcast == BroadcastPolicy.NORMAL || supportsSilent(PunishmentOperation.REVOKE)
+            is RevocationSelector.ByTarget -> supports(selector.capabilityRequest(request.broadcast))
         }
 
     /** As [supports], for a query. A query is only supported when *every* requested kind is. */
@@ -88,6 +113,14 @@ public data class ProviderCapabilities(
      */
     public fun supportedKinds(operation: PunishmentOperation): Set<PunishmentKind> =
         entries.filter { it.operation == operation }.mapTo(mutableSetOf()) { it.kind }
+
+    /**
+     * Whether [operation] can be carried out without a public broadcast for at least one punishment
+     * kind. Intended for deciding whether to offer a "silent" toggle at all; confirm the exact
+     * action with [supports] before acting.
+     */
+    public fun supportsSilent(operation: PunishmentOperation): Boolean =
+        entries.any { it.operation == operation && BroadcastPolicy.SILENT in it.broadcastPolicies }
 
     public companion object {
         @JvmField
@@ -128,11 +161,21 @@ public fun PunishmentScope.mode(): ScopeMode =
  * pre-checks with it can never be surprised by [BridgeOutcome.Unsupported] at call time.
  */
 public fun PunishmentRequest.capabilityRequest(): CapabilityRequest =
-    CapabilityRequest(PunishmentOperation.ISSUE, kind, target.kind(), duration.mode(), scope.mode())
+    CapabilityRequest(PunishmentOperation.ISSUE, kind, target.kind(), duration.mode(), scope.mode(), broadcast)
 
 /** The capability a by-target revocation needs. Duration is irrelevant when undoing a punishment. */
-public fun RevocationSelector.ByTarget.capabilityRequest(): CapabilityRequest =
-    CapabilityRequest(PunishmentOperation.REVOKE, kind, target.kind(), null, scope.mode())
+public fun RevocationSelector.ByTarget.capabilityRequest(broadcast: BroadcastPolicy = BroadcastPolicy.NORMAL): CapabilityRequest =
+    CapabilityRequest(PunishmentOperation.REVOKE, kind, target.kind(), null, scope.mode(), broadcast)
+
+/**
+ * The capability a revocation needs, or `null` when the selector is a reference only the provider
+ * can resolve. Pair a `null` with [ProviderCapabilities.supportsSilent] to gate a silent revocation.
+ */
+public fun RevocationRequest.capabilityRequest(): CapabilityRequest? =
+    when (val value = selector) {
+        is RevocationSelector.ByReference -> null
+        is RevocationSelector.ByTarget -> value.capabilityRequest(broadcast)
+    }
 
 /** The capabilities a query needs — one per requested kind, all of which must be supported. */
 public fun PunishmentQuery.capabilityRequests(): Set<CapabilityRequest> =

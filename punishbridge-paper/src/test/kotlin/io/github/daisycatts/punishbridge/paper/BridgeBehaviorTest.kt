@@ -1,6 +1,7 @@
 package io.github.daisycatts.punishbridge.paper
 
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.Capability
 import io.github.daisycatts.punishbridge.DurationMode
 import io.github.daisycatts.punishbridge.EventFidelity
@@ -12,11 +13,13 @@ import io.github.daisycatts.punishbridge.PunishmentKind
 import io.github.daisycatts.punishbridge.PunishmentOperation
 import io.github.daisycatts.punishbridge.PunishmentQuery
 import io.github.daisycatts.punishbridge.PunishmentRecord
+import io.github.daisycatts.punishbridge.PunishmentReference
 import io.github.daisycatts.punishbridge.PunishmentRequest
 import io.github.daisycatts.punishbridge.PunishmentTarget
 import io.github.daisycatts.punishbridge.ReceiptStatus
 import io.github.daisycatts.punishbridge.RevocationReceipt
 import io.github.daisycatts.punishbridge.RevocationRequest
+import io.github.daisycatts.punishbridge.RevocationSelector
 import io.github.daisycatts.punishbridge.ScopeMode
 import io.github.daisycatts.punishbridge.TargetKind
 import kotlinx.coroutines.delay
@@ -78,6 +81,47 @@ class BridgeBehaviorTest {
 
             assertInstanceOf(BridgeOutcome.Unsupported::class.java, outcome)
             assertEquals(0, provider.started.get())
+            bridge.close()
+        }
+
+    @Test
+    fun `a silent request never reaches a provider that would broadcast it`() =
+        runBlocking {
+            val provider = RecordingProvider()
+            val bridge = bridge(provider)
+
+            val outcome = bridge.issue(banRequest().copy(broadcast = BroadcastPolicy.SILENT))
+
+            val unsupported = assertInstanceOf(BridgeOutcome.Unsupported::class.java, outcome)
+            assertEquals(BroadcastPolicy.SILENT, unsupported.capability.broadcast)
+            assertEquals(0, provider.started.get())
+            bridge.close()
+        }
+
+    @Test
+    fun `a silent request reaches a provider that can suppress the broadcast`() =
+        runBlocking {
+            val provider = RecordingProvider(capabilities = RecordingProvider.silenceableBanCapabilities())
+            val bridge = bridge(provider)
+
+            val outcome = bridge.issue(banRequest().copy(broadcast = BroadcastPolicy.SILENT))
+
+            assertInstanceOf(BridgeOutcome.Success::class.java, outcome)
+            assertEquals(1, provider.started.get())
+            bridge.close()
+        }
+
+    @Test
+    fun `a silent by-reference revocation is refused rather than broadcast`() =
+        runBlocking {
+            val provider = RecordingProvider()
+            val bridge = bridge(provider)
+            val selector = RevocationSelector.ByReference(PunishmentReference("fake", "ban:1"))
+
+            val outcome = bridge.revoke(RevocationRequest(selector, broadcast = BroadcastPolicy.SILENT))
+
+            assertInstanceOf(BridgeOutcome.Rejected::class.java, outcome)
+            assertEquals(0, provider.revoked.get())
             bridge.close()
         }
 
@@ -150,6 +194,7 @@ class BridgeBehaviorTest {
     ) : PaperPunishmentProvider {
         override val descriptor: ProviderDescriptor = ProviderDescriptor("fake", "Fake", "test", "test", ProviderTier.DEDICATED)
         val started: AtomicInteger = AtomicInteger(0)
+        val revoked: AtomicInteger = AtomicInteger(0)
         val maxConcurrent: AtomicInteger = AtomicInteger(0)
         private val inFlight: AtomicInteger = AtomicInteger(0)
 
@@ -165,26 +210,30 @@ class BridgeBehaviorTest {
             return BridgeOutcome.Success(OperationReceipt(descriptor.id, UUID.randomUUID(), ReceiptStatus.APPLIED))
         }
 
-        override suspend fun revoke(request: RevocationRequest): BridgeOutcome<RevocationReceipt> =
-            BridgeOutcome.Success(RevocationReceipt(descriptor.id, UUID.randomUUID(), 0))
+        override suspend fun revoke(request: RevocationRequest): BridgeOutcome<RevocationReceipt> {
+            revoked.incrementAndGet()
+            return BridgeOutcome.Success(RevocationReceipt(descriptor.id, UUID.randomUUID(), 0))
+        }
 
         override suspend fun findActive(query: PunishmentQuery): BridgeOutcome<List<PunishmentRecord>> = BridgeOutcome.Success(emptyList())
 
         override fun close(): Unit = Unit
 
-        private companion object {
-            fun banCapabilities(): ProviderCapabilities =
-                ProviderCapabilities(
-                    setOf(
-                        Capability(
-                            PunishmentOperation.ISSUE,
-                            PunishmentKind.BAN,
-                            setOf(TargetKind.PLAYER),
-                            setOf(DurationMode.PERMANENT),
-                            setOf(ScopeMode.CURRENT_SERVER),
-                            EventFidelity.BRIDGE_ONLY,
-                        ),
-                    ),
+        companion object {
+            fun banCapabilities(): ProviderCapabilities = ProviderCapabilities(setOf(banCapability(setOf(BroadcastPolicy.NORMAL))))
+
+            fun silenceableBanCapabilities(): ProviderCapabilities =
+                ProviderCapabilities(setOf(banCapability(setOf(BroadcastPolicy.NORMAL, BroadcastPolicy.SILENT))))
+
+            private fun banCapability(broadcastPolicies: Set<BroadcastPolicy>): Capability =
+                Capability(
+                    PunishmentOperation.ISSUE,
+                    PunishmentKind.BAN,
+                    setOf(TargetKind.PLAYER),
+                    setOf(DurationMode.PERMANENT),
+                    setOf(ScopeMode.CURRENT_SERVER),
+                    EventFidelity.BRIDGE_ONLY,
+                    broadcastPolicies,
                 )
         }
     }

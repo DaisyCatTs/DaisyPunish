@@ -3,6 +3,7 @@ package io.github.daisycatts.punishbridge.provider.essentialsx
 import com.earth2me.essentials.Essentials
 import com.earth2me.essentials.User
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.Capability
 import io.github.daisycatts.punishbridge.DataFidelity
 import io.github.daisycatts.punishbridge.DurationMode
@@ -235,6 +236,16 @@ public class EssentialsXProvider(
     }
 
     private companion object {
+        /**
+         * EssentialsX has no silent flag: the mute broadcast lives in `Commandmute`, which sends it to
+         * holders of `essentials.mute.notify`. This adapter never runs that command — it drives the
+         * user state and `MuteStatusChangeEvent` directly — so no Essentials announcement is produced
+         * either way, and the same holds for the bans and kicks it hands to the vanilla adapter.
+         * The flip side is that this adapter cannot announce a mute when [BroadcastPolicy.NORMAL] is
+         * asked for; anything a third-party listener chooses to broadcast off that event is its own.
+         */
+        val eitherPolicy: Set<BroadcastPolicy> = setOf(BroadcastPolicy.NORMAL, BroadcastPolicy.SILENT)
+
         fun muteCapabilities(): Set<Capability> {
             val durations = setOf(DurationMode.PERMANENT, DurationMode.TEMPORARY)
             return PunishmentOperation.entries
@@ -246,6 +257,7 @@ public class EssentialsXProvider(
                         durations,
                         setOf(ScopeMode.CURRENT_SERVER),
                         EventFidelity.AUTHORITATIVE_LOCAL,
+                        eitherPolicy,
                     )
                 }.toSet()
         }

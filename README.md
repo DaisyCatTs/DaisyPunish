@@ -27,6 +27,8 @@ pretends a backend failure means "not punished."
   no fake console UUIDs.
 - **Capability-aware.** Ask `capabilities.supports(...)` before you act, so vanilla never gets a
   mute request it can't honor.
+- **Silent when it matters.** `BroadcastPolicy.SILENT` suppresses the provider's public announcement
+  — and is never downgraded: a provider that can't stay quiet is refused, not broadcast to.
 - **Live, not cached.** Storage-free: queries read fresh provider state. No database, no migrations.
 - **Event stream.** Observe punishments issued through the bridge *and* externally (e.g. a staff
   `/ban`), where the provider exposes it.
