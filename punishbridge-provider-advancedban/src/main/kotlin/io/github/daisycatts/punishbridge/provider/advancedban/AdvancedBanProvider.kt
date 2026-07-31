@@ -65,6 +65,17 @@ public class AdvancedBanProvider(
             .registerEvents(this, context.plugin)
     }
 
+    /**
+     * Unlike the other providers this one works off the server thread, because AdvancedBan is built
+     * that way: `CommandManager#onCommand` hands everything to `MethodInterface#runAsync` before
+     * `PunishmentProcessor` reaches `Punishment#create`, so async is the only path AdvancedBan itself
+     * ever uses. `create` does its own SQL inline and re-syncs whatever needs the main thread —
+     * the kick, the punishment commands, and `callPunishmentEvent`, which is a `runSync` wrapper
+     * around the Bukkit event dispatch. Calling this on the server thread would block it on SQL.
+     *
+     * The event therefore fires a tick *after* this returns. [correlations] has no expiry, so the
+     * pending entry is still there when [onPunishment] arrives to claim it.
+     */
     override suspend fun issue(request: PunishmentRequest): BridgeOutcome<OperationReceipt> =
         runProviderOperation("issue ${request.kind}") {
             val correlationId = correlations.begin(request.fingerprint())
