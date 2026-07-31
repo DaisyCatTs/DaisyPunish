@@ -27,6 +27,8 @@ pretends a backend failure means "not punished."
   no fake console UUIDs.
 - **Capability-aware.** Ask `capabilities.supports(...)` before you act, so vanilla never gets a
   mute request it can't honor.
+- **Silent when it matters.** `BroadcastPolicy.SILENT` suppresses the provider's public announcement
+  — and is never downgraded: a provider that can't stay quiet is refused, not broadcast to.
 - **Live, not cached.** Storage-free: queries read fresh provider state. No database, no migrations.
 - **Event stream.** Observe punishments issued through the bridge *and* externally (e.g. a staff
   `/ban`), where the provider exposes it.
@@ -69,8 +71,8 @@ dependencies {
 ```
 
 > Adapter licensing: `punishbridge-paper`/`-api`/`-testkit`/`-provider-litebans` are **Apache-2.0**;
-> `-provider-advancedban`/`-provider-essentialsx` are **GPL-3.0**; `-provider-libertybans` is
-> **AGPL-3.0**. See [module licensing](LICENSES/README.md) before bundling a GPL/AGPL adapter.
+> Every module here is Apache-2.0, adapters included, so any of them may be bundled in a
+> proprietary plugin. See [module licensing](LICENSES/README.md).
 
 ## Quick start (Kotlin)
 
@@ -181,10 +183,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full contributor workflow.
 
 - **`BridgeStartResult.Unavailable("No punishment provider is available")`** — the plugin is disabled, or
   you forced `.provider(id)` for a provider that isn't installed. Vanilla is always available otherwise.
-- **`BridgeStartResult.Conflict`** — two dedicated providers are installed; pick one with `.provider(...)`.
-- **Mute returns `Unsupported`** — no mute-capable provider is installed (vanilla can't mute). Install
-  LiteBans/AdvancedBan/LibertyBans/EssentialsX.
-- **Provider not detected** — add it to `softdepend` in your `plugin.yml` so it loads before yours.
+- **`BridgeStartResult.Conflict`** — two dedicated providers are installed; pick one with `.provider(...)`,
+  or set an ordered `.preferredProviders(...)` so startup resolves it on its own.
+- **Mute or warning returns `Unsupported`** — no capable provider was *selected*. Either none is
+  installed, or the punishment plugin is installed but you did not bundle its adapter module, so
+  `ServiceLoader` never saw it and the bridge fell through to vanilla. The startup log names the
+  adapters that were available and the ones it skipped.
+- **Provider not detected** — bundle its `punishbridge-provider-*` module, and add the plugin to
+  `softdepend` in your `plugin.yml` so it loads before yours.
 - **Only one provider works after shading** — you're missing `mergeServiceFiles()` in your `shadowJar`.
 - **`NoClassDefFoundError` for Kotlin/coroutines at runtime** — bundle `kotlin-stdlib` and
   `kotlinx-coroutines-core` in your plugin (don't relocate them).

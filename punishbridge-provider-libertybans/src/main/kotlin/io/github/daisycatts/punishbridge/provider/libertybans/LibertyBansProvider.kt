@@ -1,6 +1,7 @@
 package io.github.daisycatts.punishbridge.provider.libertybans
 
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.Capability
 import io.github.daisycatts.punishbridge.DataFidelity
 import io.github.daisycatts.punishbridge.DurationMode
@@ -41,6 +42,8 @@ import space.arim.libertybans.api.PunishmentType
 import space.arim.libertybans.api.Victim
 import space.arim.libertybans.api.event.PostPardonEvent
 import space.arim.libertybans.api.event.PostPunishEvent
+import space.arim.libertybans.api.punish.EnforcementOptions
+import space.arim.libertybans.api.punish.EnforcementOptionsFactory
 import space.arim.libertybans.api.punish.Punishment
 import space.arim.libertybans.api.scope.ServerScope
 import space.arim.omnibus.OmnibusProvider
@@ -102,7 +105,7 @@ public class LibertyBansProvider(
                     PunishmentDuration.Permanent -> Duration.ZERO
                     is PunishmentDuration.Temporary -> value.duration
                 }
-            val punishment =
+            val draft =
                 libertyBans.drafter
                     .draftBuilder()
                     .type(request.kind.toLibertyType())
@@ -112,7 +115,9 @@ public class LibertyBansProvider(
                     .duration(duration)
                     .scope(request.scope.toServerScope())
                     .build()
-                    .enactPunishment()
+            val punishment =
+                draft
+                    .enactPunishment(draft.enforcementOptions(request.broadcast))
                     .toCompletableFuture()
                     .await()
             if (punishment.isEmpty) {
@@ -132,18 +137,18 @@ public class LibertyBansProvider(
                         val id =
                             selector.reference.externalId.toLongOrNull()
                                 ?: return@runProviderOperation BridgeOutcome.Rejected("Invalid LibertyBans punishment ID")
-                        libertyBans.revoker
-                            .revokeById(id)
-                            .undoAndGetPunishment()
+                        val order = libertyBans.revoker.revokeById(id)
+                        order
+                            .undoAndGetPunishment(order.enforcementOptions(request.broadcast))
                             .toCompletableFuture()
                             .await()
                     }
                     is RevocationSelector.ByTarget -> {
                         val victim = selector.target.toVictim()
                         correlations.register(selector.kind.fingerprint(victim), correlationId)
-                        libertyBans.revoker
-                            .revokeByTypeAndVictim(selector.kind.toLibertyType(), victim)
-                            .undoAndGetPunishment()
+                        val order = libertyBans.revoker.revokeByTypeAndVictim(selector.kind.toLibertyType(), victim)
+                        order
+                            .undoAndGetPunishment(order.enforcementOptions(request.broadcast))
                             .toCompletableFuture()
                             .await()
                     }
@@ -201,22 +206,26 @@ public class LibertyBansProvider(
             val playerTargets = setOf(TargetKind.PLAYER, TargetKind.PLAYER_AND_ADDRESS)
             val durations = setOf(DurationMode.PERMANENT, DurationMode.TEMPORARY)
             val scopes = setOf(ScopeMode.CURRENT_SERVER, ScopeMode.GLOBAL, ScopeMode.NAMED_SERVER)
+            // Enforcement options carry Broadcasting.SILENT on both enact and undo.
+            val silenceable = setOf(BroadcastPolicy.NORMAL, BroadcastPolicy.SILENT)
 
             fun cap(
                 operation: PunishmentOperation,
                 kind: PunishmentKind,
                 targets: Set<TargetKind>,
                 durationModes: Set<DurationMode>,
-            ): Capability = Capability(operation, kind, targets, durationModes, scopes, EventFidelity.AUTHORITATIVE_LOCAL)
+                broadcastPolicies: Set<BroadcastPolicy> = setOf(BroadcastPolicy.NORMAL),
+            ): Capability =
+                Capability(operation, kind, targets, durationModes, scopes, EventFidelity.AUTHORITATIVE_LOCAL, broadcastPolicies)
 
             return buildSet {
                 for (kind in PunishmentKind.entries) {
                     val targets = if (kind == PunishmentKind.KICK) playerTargets else allTargets
                     val issueDurations = if (kind == PunishmentKind.KICK) setOf(DurationMode.PERMANENT) else durations
-                    add(cap(PunishmentOperation.ISSUE, kind, targets, issueDurations))
+                    add(cap(PunishmentOperation.ISSUE, kind, targets, issueDurations, silenceable))
                     add(cap(PunishmentOperation.OBSERVE_EXTERNAL, kind, targets, issueDurations))
                     if (kind != PunishmentKind.KICK) {
-                        add(cap(PunishmentOperation.REVOKE, kind, targets, durations))
+                        add(cap(PunishmentOperation.REVOKE, kind, targets, durations, silenceable))
                         add(cap(PunishmentOperation.QUERY, kind, targets, durations))
                     }
                 }
@@ -224,6 +233,21 @@ public class LibertyBansProvider(
         }
     }
 }
+
+/**
+ * LibertyBans models silence as an enforcement option rather than a command flag, and both the draft
+ * and the revocation order can build one. [EnforcementOptions.Broadcasting.SILENT] keeps the staff
+ * notification and drops the public announcement; enforcement itself is left at its default.
+ */
+private fun EnforcementOptionsFactory.enforcementOptions(broadcast: BroadcastPolicy): EnforcementOptions =
+    enforcementOptionsBuilder()
+        .broadcasting(
+            if (broadcast == BroadcastPolicy.SILENT) {
+                EnforcementOptions.Broadcasting.SILENT
+            } else {
+                EnforcementOptions.Broadcasting.NORMAL
+            },
+        ).build()
 
 private fun PunishmentKind.toLibertyType(): PunishmentType =
     when (this) {

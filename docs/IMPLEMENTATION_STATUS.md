@@ -50,7 +50,7 @@ io.github.daisycatts.sample.libs.punishbridge.provider.litebans.LiteBansProvider
 - Do not use provider private internals, reflection, or raw provider database writes.
 - Provider APIs remain `compileOnly` and must not be shaded.
 - Dedicated providers outrank EssentialsX; vanilla is the final fallback. Multiple dedicated providers require explicit selection.
-- Keep AdvancedBan/EssentialsX adapters GPL-3.0 and LibertyBans adapter AGPL-3.0 as separate artifacts.
+- All adapters are Apache-2.0 and remain separate artifacts, so a consumer bundles only what it needs.
 - Use `InetAddress.hostAddress`, not `InetAddress.toString()`.
 - Preserve explicit console/system actor types; never restore the old fake console UUID.
 - All Paper mutations and command dispatch must run on the server thread. Database-backed work must not.

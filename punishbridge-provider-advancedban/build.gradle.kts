@@ -13,8 +13,8 @@ dependencies {
 publishing.publications.named<MavenPublication>("maven") {
     pom.licenses {
         license {
-            name.set("GNU General Public License v3.0")
-            url.set("https://www.gnu.org/licenses/gpl-3.0.html")
+            name.set("Apache License, Version 2.0")
+            url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
         }
     }
 }

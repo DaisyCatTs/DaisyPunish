@@ -172,23 +172,39 @@ public final class io/github/daisycatts/punishbridge/BridgeOutcomeKt {
 	public static final fun map (Lio/github/daisycatts/punishbridge/BridgeOutcome;Lkotlin/jvm/functions/Function1;)Lio/github/daisycatts/punishbridge/BridgeOutcome;
 }
 
+public final class io/github/daisycatts/punishbridge/BroadcastPolicy : java/lang/Enum {
+	public static final field NORMAL Lio/github/daisycatts/punishbridge/BroadcastPolicy;
+	public static final field SILENT Lio/github/daisycatts/punishbridge/BroadcastPolicy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/daisycatts/punishbridge/BroadcastPolicy;
+	public static fun values ()[Lio/github/daisycatts/punishbridge/BroadcastPolicy;
+}
+
 public final class io/github/daisycatts/punishbridge/CapabilitiesKt {
+	public static final fun capabilityRequest (Lio/github/daisycatts/punishbridge/PunishmentRequest;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
+	public static final fun capabilityRequest (Lio/github/daisycatts/punishbridge/RevocationRequest;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
+	public static final fun capabilityRequest (Lio/github/daisycatts/punishbridge/RevocationSelector$ByTarget;Lio/github/daisycatts/punishbridge/BroadcastPolicy;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
+	public static synthetic fun capabilityRequest$default (Lio/github/daisycatts/punishbridge/RevocationSelector$ByTarget;Lio/github/daisycatts/punishbridge/BroadcastPolicy;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
+	public static final fun capabilityRequests (Lio/github/daisycatts/punishbridge/PunishmentQuery;)Ljava/util/Set;
 	public static final fun kind (Lio/github/daisycatts/punishbridge/PunishmentTarget;)Lio/github/daisycatts/punishbridge/TargetKind;
 	public static final fun mode (Lio/github/daisycatts/punishbridge/PunishmentDuration;)Lio/github/daisycatts/punishbridge/DurationMode;
 	public static final fun mode (Lio/github/daisycatts/punishbridge/PunishmentScope;)Lio/github/daisycatts/punishbridge/ScopeMode;
 }
 
 public final class io/github/daisycatts/punishbridge/Capability {
-	public fun <init> (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Lio/github/daisycatts/punishbridge/EventFidelity;)V
+	public fun <init> (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Lio/github/daisycatts/punishbridge/EventFidelity;Ljava/util/Set;)V
+	public synthetic fun <init> (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Lio/github/daisycatts/punishbridge/EventFidelity;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lio/github/daisycatts/punishbridge/PunishmentOperation;
 	public final fun component2 ()Lio/github/daisycatts/punishbridge/PunishmentKind;
 	public final fun component3 ()Ljava/util/Set;
 	public final fun component4 ()Ljava/util/Set;
 	public final fun component5 ()Ljava/util/Set;
 	public final fun component6 ()Lio/github/daisycatts/punishbridge/EventFidelity;
-	public final fun copy (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Lio/github/daisycatts/punishbridge/EventFidelity;)Lio/github/daisycatts/punishbridge/Capability;
-	public static synthetic fun copy$default (Lio/github/daisycatts/punishbridge/Capability;Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Lio/github/daisycatts/punishbridge/EventFidelity;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/Capability;
+	public final fun component7 ()Ljava/util/Set;
+	public final fun copy (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Lio/github/daisycatts/punishbridge/EventFidelity;Ljava/util/Set;)Lio/github/daisycatts/punishbridge/Capability;
+	public static synthetic fun copy$default (Lio/github/daisycatts/punishbridge/Capability;Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Lio/github/daisycatts/punishbridge/EventFidelity;Ljava/util/Set;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/Capability;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBroadcastPolicies ()Ljava/util/Set;
 	public final fun getDurationModes ()Ljava/util/Set;
 	public final fun getEventFidelity ()Lio/github/daisycatts/punishbridge/EventFidelity;
 	public final fun getKind ()Lio/github/daisycatts/punishbridge/PunishmentKind;
@@ -201,16 +217,18 @@ public final class io/github/daisycatts/punishbridge/Capability {
 }
 
 public final class io/github/daisycatts/punishbridge/CapabilityRequest {
-	public fun <init> (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/TargetKind;Lio/github/daisycatts/punishbridge/DurationMode;Lio/github/daisycatts/punishbridge/ScopeMode;)V
-	public synthetic fun <init> (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/TargetKind;Lio/github/daisycatts/punishbridge/DurationMode;Lio/github/daisycatts/punishbridge/ScopeMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/TargetKind;Lio/github/daisycatts/punishbridge/DurationMode;Lio/github/daisycatts/punishbridge/ScopeMode;Lio/github/daisycatts/punishbridge/BroadcastPolicy;)V
+	public synthetic fun <init> (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/TargetKind;Lio/github/daisycatts/punishbridge/DurationMode;Lio/github/daisycatts/punishbridge/ScopeMode;Lio/github/daisycatts/punishbridge/BroadcastPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lio/github/daisycatts/punishbridge/PunishmentOperation;
 	public final fun component2 ()Lio/github/daisycatts/punishbridge/PunishmentKind;
 	public final fun component3 ()Lio/github/daisycatts/punishbridge/TargetKind;
 	public final fun component4 ()Lio/github/daisycatts/punishbridge/DurationMode;
 	public final fun component5 ()Lio/github/daisycatts/punishbridge/ScopeMode;
-	public final fun copy (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/TargetKind;Lio/github/daisycatts/punishbridge/DurationMode;Lio/github/daisycatts/punishbridge/ScopeMode;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
-	public static synthetic fun copy$default (Lio/github/daisycatts/punishbridge/CapabilityRequest;Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/TargetKind;Lio/github/daisycatts/punishbridge/DurationMode;Lio/github/daisycatts/punishbridge/ScopeMode;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
+	public final fun component6 ()Lio/github/daisycatts/punishbridge/BroadcastPolicy;
+	public final fun copy (Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/TargetKind;Lio/github/daisycatts/punishbridge/DurationMode;Lio/github/daisycatts/punishbridge/ScopeMode;Lio/github/daisycatts/punishbridge/BroadcastPolicy;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
+	public static synthetic fun copy$default (Lio/github/daisycatts/punishbridge/CapabilityRequest;Lio/github/daisycatts/punishbridge/PunishmentOperation;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/TargetKind;Lio/github/daisycatts/punishbridge/DurationMode;Lio/github/daisycatts/punishbridge/ScopeMode;Lio/github/daisycatts/punishbridge/BroadcastPolicy;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/CapabilityRequest;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBroadcast ()Lio/github/daisycatts/punishbridge/BroadcastPolicy;
 	public final fun getDurationMode ()Lio/github/daisycatts/punishbridge/DurationMode;
 	public final fun getKind ()Lio/github/daisycatts/punishbridge/PunishmentKind;
 	public final fun getOperation ()Lio/github/daisycatts/punishbridge/PunishmentOperation;
@@ -293,7 +311,12 @@ public final class io/github/daisycatts/punishbridge/ProviderCapabilities {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEntries ()Ljava/util/Set;
 	public fun hashCode ()I
+	public final fun supportedKinds (Lio/github/daisycatts/punishbridge/PunishmentOperation;)Ljava/util/Set;
 	public final fun supports (Lio/github/daisycatts/punishbridge/CapabilityRequest;)Z
+	public final fun supports (Lio/github/daisycatts/punishbridge/PunishmentQuery;)Z
+	public final fun supports (Lio/github/daisycatts/punishbridge/PunishmentRequest;)Z
+	public final fun supports (Lio/github/daisycatts/punishbridge/RevocationRequest;)Z
+	public final fun supportsSilent (Lio/github/daisycatts/punishbridge/PunishmentOperation;)Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -480,18 +503,20 @@ public final class io/github/daisycatts/punishbridge/PunishmentReference {
 }
 
 public final class io/github/daisycatts/punishbridge/PunishmentRequest {
-	public fun <init> (Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/PunishmentTarget;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/PunishmentDuration;Lio/github/daisycatts/punishbridge/PunishmentScope;)V
-	public synthetic fun <init> (Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/PunishmentTarget;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/PunishmentDuration;Lio/github/daisycatts/punishbridge/PunishmentScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/PunishmentTarget;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/PunishmentDuration;Lio/github/daisycatts/punishbridge/PunishmentScope;Lio/github/daisycatts/punishbridge/BroadcastPolicy;)V
+	public synthetic fun <init> (Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/PunishmentTarget;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/PunishmentDuration;Lio/github/daisycatts/punishbridge/PunishmentScope;Lio/github/daisycatts/punishbridge/BroadcastPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lio/github/daisycatts/punishbridge/PunishmentKind;
 	public final fun component2 ()Lio/github/daisycatts/punishbridge/PunishmentTarget;
 	public final fun component3 ()Lio/github/daisycatts/punishbridge/PunishmentActor;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Lio/github/daisycatts/punishbridge/PunishmentDuration;
 	public final fun component6 ()Lio/github/daisycatts/punishbridge/PunishmentScope;
-	public final fun copy (Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/PunishmentTarget;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/PunishmentDuration;Lio/github/daisycatts/punishbridge/PunishmentScope;)Lio/github/daisycatts/punishbridge/PunishmentRequest;
-	public static synthetic fun copy$default (Lio/github/daisycatts/punishbridge/PunishmentRequest;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/PunishmentTarget;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/PunishmentDuration;Lio/github/daisycatts/punishbridge/PunishmentScope;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/PunishmentRequest;
+	public final fun component7 ()Lio/github/daisycatts/punishbridge/BroadcastPolicy;
+	public final fun copy (Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/PunishmentTarget;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/PunishmentDuration;Lio/github/daisycatts/punishbridge/PunishmentScope;Lio/github/daisycatts/punishbridge/BroadcastPolicy;)Lio/github/daisycatts/punishbridge/PunishmentRequest;
+	public static synthetic fun copy$default (Lio/github/daisycatts/punishbridge/PunishmentRequest;Lio/github/daisycatts/punishbridge/PunishmentKind;Lio/github/daisycatts/punishbridge/PunishmentTarget;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/PunishmentDuration;Lio/github/daisycatts/punishbridge/PunishmentScope;Lio/github/daisycatts/punishbridge/BroadcastPolicy;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/PunishmentRequest;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActor ()Lio/github/daisycatts/punishbridge/PunishmentActor;
+	public final fun getBroadcast ()Lio/github/daisycatts/punishbridge/BroadcastPolicy;
 	public final fun getDuration ()Lio/github/daisycatts/punishbridge/PunishmentDuration;
 	public final fun getKind ()Lio/github/daisycatts/punishbridge/PunishmentKind;
 	public final fun getReason ()Ljava/lang/String;
@@ -602,15 +627,17 @@ public final class io/github/daisycatts/punishbridge/RevocationReceipt {
 }
 
 public final class io/github/daisycatts/punishbridge/RevocationRequest {
-	public fun <init> (Lio/github/daisycatts/punishbridge/RevocationSelector;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;)V
-	public synthetic fun <init> (Lio/github/daisycatts/punishbridge/RevocationSelector;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/daisycatts/punishbridge/RevocationSelector;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/BroadcastPolicy;)V
+	public synthetic fun <init> (Lio/github/daisycatts/punishbridge/RevocationSelector;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/BroadcastPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lio/github/daisycatts/punishbridge/RevocationSelector;
 	public final fun component2 ()Lio/github/daisycatts/punishbridge/PunishmentActor;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Lio/github/daisycatts/punishbridge/RevocationSelector;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;)Lio/github/daisycatts/punishbridge/RevocationRequest;
-	public static synthetic fun copy$default (Lio/github/daisycatts/punishbridge/RevocationRequest;Lio/github/daisycatts/punishbridge/RevocationSelector;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/RevocationRequest;
+	public final fun component4 ()Lio/github/daisycatts/punishbridge/BroadcastPolicy;
+	public final fun copy (Lio/github/daisycatts/punishbridge/RevocationSelector;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/BroadcastPolicy;)Lio/github/daisycatts/punishbridge/RevocationRequest;
+	public static synthetic fun copy$default (Lio/github/daisycatts/punishbridge/RevocationRequest;Lio/github/daisycatts/punishbridge/RevocationSelector;Lio/github/daisycatts/punishbridge/PunishmentActor;Ljava/lang/String;Lio/github/daisycatts/punishbridge/BroadcastPolicy;ILjava/lang/Object;)Lio/github/daisycatts/punishbridge/RevocationRequest;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActor ()Lio/github/daisycatts/punishbridge/PunishmentActor;
+	public final fun getBroadcast ()Lio/github/daisycatts/punishbridge/BroadcastPolicy;
 	public final fun getReason ()Ljava/lang/String;
 	public final fun getSelector ()Lio/github/daisycatts/punishbridge/RevocationSelector;
 	public fun hashCode ()I
