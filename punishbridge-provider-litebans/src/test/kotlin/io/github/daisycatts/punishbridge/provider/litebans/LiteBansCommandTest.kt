@@ -43,6 +43,46 @@ class LiteBansCommandTest {
     }
 
     @Test
+    fun `a warning with no duration omits it so LiteBans applies its own default`() {
+        // Passing "perm" here made LiteBans announce "you have been warned permanently", which is not
+        // what issuing a plain warning means. Duration is optional on /warn; absent means default.
+        val request =
+            PunishmentRequest(
+                PunishmentKind.WARNING,
+                PunishmentTarget.Player(UUID.randomUUID(), "Daisy"),
+                reason = "Filtered content",
+            )
+
+        assertEquals("warn Daisy Filtered content", request.toLiteBansCommand())
+    }
+
+    @Test
+    fun `a warning with an explicit duration still carries it`() {
+        val request =
+            PunishmentRequest(
+                PunishmentKind.WARNING,
+                PunishmentTarget.Player(UUID.randomUUID(), "Daisy"),
+                reason = "Filtered content",
+                duration = PunishmentDuration.Temporary(Duration.ofHours(1)),
+            )
+
+        assertEquals("warn Daisy 3600s Filtered content", request.toLiteBansCommand())
+    }
+
+    @Test
+    fun `a silent warning keeps the flag and still omits the duration`() {
+        val request =
+            PunishmentRequest(
+                PunishmentKind.WARNING,
+                PunishmentTarget.Player(UUID.randomUUID(), "Daisy"),
+                reason = "Filtered content",
+                broadcast = BroadcastPolicy.SILENT,
+            )
+
+        assertEquals("warn -s Daisy Filtered content", request.toLiteBansCommand())
+    }
+
+    @Test
     fun `a silent mute carries the flag directly after the command word`() {
         val request =
             PunishmentRequest(

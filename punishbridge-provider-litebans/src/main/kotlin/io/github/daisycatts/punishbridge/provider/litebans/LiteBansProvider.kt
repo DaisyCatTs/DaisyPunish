@@ -212,7 +212,15 @@ internal fun PunishmentRequest.toLiteBansCommand(): String {
             "${if (target is PunishmentTarget.Player) "ban" else "ipban"}$flag $targetValue $durationValue $reason"
         PunishmentKind.MUTE ->
             "${if (target is PunishmentTarget.Player) "mute" else "ipmute"}$flag $targetValue $durationValue $reason"
-        PunishmentKind.WARNING -> "warn$flag $targetValue $durationValue $reason"
+        // Duration only when one was actually asked for. LiteBans treats it as optional on /warn and
+        // applies its own configured default when it is absent — passing "perm" instead produced
+        // "you have been warned permanently", which is not what issuing a plain warning means.
+        PunishmentKind.WARNING ->
+            if (duration is PunishmentDuration.Temporary) {
+                "warn$flag $targetValue $durationValue $reason"
+            } else {
+                "warn$flag $targetValue $reason"
+            }
         PunishmentKind.KICK -> "kick$flag $targetValue $reason"
     }
 }
