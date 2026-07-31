@@ -2,13 +2,11 @@ package io.github.daisycatts.punishbridge.paper
 
 import io.github.daisycatts.punishbridge.BridgeEvent
 import io.github.daisycatts.punishbridge.BridgeOutcome
-import io.github.daisycatts.punishbridge.CapabilityRequest
 import io.github.daisycatts.punishbridge.OperationReceipt
 import io.github.daisycatts.punishbridge.ProviderCapabilities
 import io.github.daisycatts.punishbridge.ProviderDescriptor
 import io.github.daisycatts.punishbridge.ProviderTier
 import io.github.daisycatts.punishbridge.PunishmentBridge
-import io.github.daisycatts.punishbridge.PunishmentOperation
 import io.github.daisycatts.punishbridge.PunishmentQuery
 import io.github.daisycatts.punishbridge.PunishmentRecord
 import io.github.daisycatts.punishbridge.PunishmentRequest
@@ -17,8 +15,8 @@ import io.github.daisycatts.punishbridge.RequestValidator
 import io.github.daisycatts.punishbridge.RevocationReceipt
 import io.github.daisycatts.punishbridge.RevocationRequest
 import io.github.daisycatts.punishbridge.RevocationSelector
-import io.github.daisycatts.punishbridge.kind
-import io.github.daisycatts.punishbridge.mode
+import io.github.daisycatts.punishbridge.capabilityRequest
+import io.github.daisycatts.punishbridge.capabilityRequests
 import io.github.daisycatts.punishbridge.paper.vanilla.VanillaProviderFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
@@ -76,14 +74,7 @@ public class PaperPunishmentBridge private constructor(
     override suspend fun issue(request: PunishmentRequest): BridgeOutcome<OperationReceipt> {
         if (closed.get()) return BridgeOutcome.Unavailable("PunishBridge is closed")
         RequestValidator.validate(request)?.let { return BridgeOutcome.Rejected(it) }
-        val requested =
-            CapabilityRequest(
-                PunishmentOperation.ISSUE,
-                request.kind,
-                request.target.kind(),
-                request.duration.mode(),
-                request.scope.mode(),
-            )
+        val requested = request.capabilityRequest()
         if (!capabilities.supports(requested)) return BridgeOutcome.Unsupported(requested)
         return serialized(request.target.toLockKey()) { timed("issue ${request.kind}") { delegate.issue(request) } }
     }
@@ -96,14 +87,7 @@ public class PaperPunishmentBridge private constructor(
             return BridgeOutcome.Rejected("Punishment reference belongs to provider ${selector.reference.providerId}")
         }
         if (selector is RevocationSelector.ByTarget) {
-            val requested =
-                CapabilityRequest(
-                    PunishmentOperation.REVOKE,
-                    selector.kind,
-                    selector.target.kind(),
-                    null,
-                    selector.scope.mode(),
-                )
+            val requested = selector.capabilityRequest()
             if (!capabilities.supports(requested)) return BridgeOutcome.Unsupported(requested)
         }
         val lockKey =
@@ -117,15 +101,7 @@ public class PaperPunishmentBridge private constructor(
     override suspend fun findActive(query: PunishmentQuery): BridgeOutcome<List<PunishmentRecord>> {
         if (closed.get()) return BridgeOutcome.Unavailable("PunishBridge is closed")
         RequestValidator.validate(query)?.let { return BridgeOutcome.Rejected(it) }
-        query.kinds.forEach { kind ->
-            val requested =
-                CapabilityRequest(
-                    PunishmentOperation.QUERY,
-                    kind,
-                    query.target.kind(),
-                    null,
-                    query.scope.mode(),
-                )
+        query.capabilityRequests().forEach { requested ->
             if (!capabilities.supports(requested)) return BridgeOutcome.Unsupported(requested)
         }
         return timed("query active punishments") { delegate.findActive(query) }
@@ -181,8 +157,16 @@ public class PaperPunishmentBridge private constructor(
         private var operationTimeout: Duration = Duration.ofSeconds(5)
         private var clock: Clock = Clock.systemUTC()
         private var factories: List<PaperPunishmentProviderFactory>? = null
+        private var preferredIds: List<String> = emptyList()
 
         public fun provider(id: String?): Builder = apply { providerId = id }
+
+        /**
+         * Ordered preference used before the tier rules: the first of [ids] that is available wins.
+         * Unlike [provider] this never fails when none of them are installed — it falls back to the
+         * tier rules — so it is the safer way to resolve a dedicated-provider conflict up front.
+         */
+        public fun preferredProviders(ids: List<String>): Builder = apply { preferredIds = ids.toList() }
 
         public fun currentServer(name: String): Builder = apply { currentServerName = name }
 
@@ -198,11 +182,17 @@ public class PaperPunishmentBridge private constructor(
                 return BridgeStartResult.Unavailable("Operation timeout must be positive")
             }
             val discovered = factories ?: discoverFactories(plugin)
-            val available =
-                discovered.filter { factory ->
+            val (available, skipped) =
+                discovered.partition { factory ->
                     runCatching { factory.isAvailable(plugin) }.getOrDefault(false)
                 }
-            val selected = selectFactory(available, providerId) ?: return selectionFailure(available, providerId)
+            if (skipped.isNotEmpty()) {
+                plugin.logger.info(
+                    "PunishBridge skipped ${skipped.joinToString { it.id }}: the backing plugin is missing or disabled",
+                )
+            }
+            val selected =
+                selectFactory(available, providerId, preferredIds) ?: return selectionFailure(available, providerId)
             val executor =
                 Executors.newFixedThreadPool(4) { runnable ->
                     Thread(runnable, "punishbridge-${plugin.name}").apply { isDaemon = true }
@@ -226,7 +216,8 @@ public class PaperPunishmentBridge private constructor(
                 plugin.logger.info(
                     "PunishBridge selected ${provider.descriptor.displayName} " +
                         "(${provider.descriptor.providerVersion ?: "unknown version"}) with " +
-                        "${provider.capabilities.entries.size} capabilities",
+                        "${provider.capabilities.entries.size} capabilities, " +
+                        "out of the available adapters ${available.joinToString { it.id }}",
                 )
                 BridgeStartResult.Ready(PaperPunishmentBridge(provider, eventFlow, dispatcher, operationTimeout))
             } catch (error: Throwable) {
@@ -249,13 +240,19 @@ public class PaperPunishmentBridge private constructor(
         private fun selectFactory(
             available: List<PaperPunishmentProviderFactory>,
             explicitId: String?,
+            preferredIds: List<String>,
         ): PaperPunishmentProviderFactory? {
             if (explicitId != null) return available.firstOrNull { it.id.equals(explicitId, ignoreCase = true) }
-            val dedicated = available.filter { it.tier == ProviderTier.DEDICATED }
+            preferredIds
+                .firstNotNullOfOrNull { preferred -> available.firstOrNull { it.id.equals(preferred, ignoreCase = true) } }
+                ?.let { return it }
+            // Sorted so that a tie inside a tier does not depend on ServiceLoader's classpath order.
+            val ordered = available.sortedBy { it.id }
+            val dedicated = ordered.filter { it.tier == ProviderTier.DEDICATED }
             if (dedicated.size == 1) return dedicated.single()
             if (dedicated.size > 1) return null
-            return available.firstOrNull { it.tier == ProviderTier.FALLBACK }
-                ?: available.firstOrNull { it.tier == ProviderTier.SYSTEM }
+            return ordered.firstOrNull { it.tier == ProviderTier.FALLBACK }
+                ?: ordered.firstOrNull { it.tier == ProviderTier.SYSTEM }
         }
 
         private fun selectionFailure(
