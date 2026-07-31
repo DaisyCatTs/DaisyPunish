@@ -82,10 +82,11 @@ public class EssentialsXProvider(
             val target =
                 request.target as? PunishmentTarget.Player
                     ?: return@runProviderOperation BridgeOutcome.Rejected("EssentialsX mutes require a player target")
-            val user = essentials.getUser(target.uuid)
             val correlationId = correlations.begin(target.uuid.toString())
             val outcome =
                 context.onServerThread {
+                    // Essentials' user map loads from disk and is not safe to touch off the main thread.
+                    val user = essentials.getUser(target.uuid)
                     val timeout =
                         when (val duration = request.duration) {
                             PunishmentDuration.Permanent -> 0L
@@ -114,12 +115,12 @@ public class EssentialsXProvider(
     }
 
     override suspend fun revoke(request: RevocationRequest): BridgeOutcome<RevocationReceipt> {
-        val muteTarget = request.muteTarget() ?: return vanilla.revoke(request)
+        val muteUuid = request.muteTargetUuid() ?: return vanilla.revoke(request)
         return runProviderOperation("unmute player") {
-            val user = essentials.getUser(muteTarget.uuid)
-            val correlationId = correlations.begin(muteTarget.uuid.toString())
+            val correlationId = correlations.begin(muteUuid.toString())
             val outcome =
                 context.onServerThread {
+                    val user = essentials.getUser(muteUuid)
                     val event =
                         MuteStatusChangeEvent(
                             user,
@@ -137,7 +138,7 @@ public class EssentialsXProvider(
                     true
                 }
             if (!outcome) {
-                correlations.discard(muteTarget.uuid.toString(), correlationId)
+                correlations.discard(muteUuid.toString(), correlationId)
                 BridgeOutcome.Rejected("EssentialsX unmute event was cancelled")
             } else {
                 BridgeOutcome.Success(RevocationReceipt(descriptor.id, correlationId, 1))
@@ -159,11 +160,12 @@ public class EssentialsXProvider(
             val target =
                 query.target as? PunishmentTarget.Player
                     ?: return BridgeOutcome.Rejected("EssentialsX mute queries require a player target")
-            val user = essentials.getUser(target.uuid)
-            val timeout = user.muteTimeout
-            if (user.isMuted && (timeout <= 0L || timeout > context.clock.millis())) {
-                records += user.toMuteRecord(target)
-            }
+            context
+                .onServerThread {
+                    val user = essentials.getUser(target.uuid)
+                    val timeout = user.muteTimeout
+                    if (user.isMuted && (timeout <= 0L || timeout > context.clock.millis())) user.toMuteRecord(target) else null
+                }?.let { records += it }
         }
         return BridgeOutcome.Success(records)
     }
@@ -214,17 +216,16 @@ public class EssentialsXProvider(
             DataFidelity.PARTIAL,
         )
 
-    private fun RevocationRequest.muteTarget(): PunishmentTarget.Player? =
+    /** The player to unmute, or `null` when the selector is not one of ours and should go to [vanilla]. */
+    private fun RevocationRequest.muteTargetUuid(): UUID? =
         when (val selector = selector) {
-            is RevocationSelector.ByReference -> {
-                if (!selector.reference.externalId.startsWith("mute:")) return null
-                selector.reference.externalId.substringAfter("mute:").let(UUID::fromString).let {
-                    PunishmentTarget.Player(it, essentials.getUser(it).name)
-                }
-            }
-            is RevocationSelector.ByTarget -> {
-                if (selector.kind == PunishmentKind.MUTE) selector.target as? PunishmentTarget.Player else null
-            }
+            is RevocationSelector.ByReference ->
+                selector.reference.externalId
+                    .takeIf { it.startsWith("mute:") }
+                    ?.substringAfter("mute:")
+                    ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            is RevocationSelector.ByTarget ->
+                if (selector.kind == PunishmentKind.MUTE) (selector.target as? PunishmentTarget.Player)?.uuid else null
         }
 
     override fun close() {
