@@ -361,8 +361,8 @@ fun close()
 ```
 
 **`PaperPunishmentBridge.builder(plugin)`** → `Builder`:
-`provider(id: String?)`, `currentServer(name: String)`, `operationTimeout(Duration)`,
-`clock(Clock)`, `build(): BridgeStartResult`.
+`provider(id: String?)`, `preferredProviders(ids: List<String>)`, `currentServer(name: String)`,
+`operationTimeout(Duration)`, `clock(Clock)`, `build(): BridgeStartResult`.
 
 **`BridgeStartResult`** = `Ready(bridge)` | `Conflict(providerIds: List<String>)` |
 `Unavailable(reason: String)` | `Failed(providerId: String?, message: String, cause: Throwable)`.
@@ -422,12 +422,29 @@ enum DataFidelity { COMPLETE, PARTIAL }
 
 **Capability introspection** (check before acting, to avoid `Unsupported`):
 ```kotlin
-val canMute = punishments.capabilities.supports(
+// What may this provider be asked to do at all? Use it to build the moderation UI.
+val offerable = punishments.capabilities.supportedKinds(PunishmentOperation.ISSUE)
+// e.g. vanilla -> [BAN, KICK]; EssentialsX -> [BAN, KICK, MUTE]; LiteBans -> all four
+
+// Will this exact request be accepted? The bridge gates on the same derivation, so a `true`
+// here means `issue` will not come back Unsupported.
+val request = PunishmentRequest(PunishmentKind.MUTE, target, reason = "Spam")
+if (punishments.capabilities.supports(request)) punishments.issue(request)
+
+// The same overload exists for RevocationRequest and PunishmentQuery. A ByReference revocation
+// always reports `true` — only the provider can tell whether it owns that reference.
+
+// Or build the capability by hand, ignoring duration/scope:
+val canMuteSomehow = punishments.capabilities.supports(
     CapabilityRequest(PunishmentOperation.ISSUE, PunishmentKind.MUTE, TargetKind.PLAYER),
 )
 // PunishmentOperation { ISSUE, REVOKE, QUERY, OBSERVE_EXTERNAL }
 // TargetKind { PLAYER, ADDRESS, PLAYER_AND_ADDRESS }
 ```
+
+`supportedKinds` ignores target, duration, and scope, so it can say `MUTE` for a provider that
+still refuses a *temporary* mute of an *address*. Use it to decide what to show; use
+`supports(request)` to decide whether to act.
 
 **Validation** (an invalid request returns `BridgeOutcome.Rejected`):
 usernames must match `^[A-Za-z0-9_]{1,16}$`; `reason` is required, non-blank, ≤255 chars, no
@@ -445,9 +462,27 @@ control characters; kicks cannot have a duration; a temporary duration must be p
 | EssentialsX | native/Paper | full | unsupported | Paper | mute authoritative; ban/kick bridge-only |
 | Vanilla Paper | full | unsupported | unsupported | issue | bridge-only |
 
-Selection: a dedicated provider (LiteBans/AdvancedBan/LibertyBans) outranks EssentialsX, which
-outranks vanilla. If two dedicated providers are installed you get `BridgeStartResult.Conflict`
-unless you call `.provider("<id>")` (ids: `litebans`, `advancedban`, `libertybans`, `essentialsx`, `vanilla`).
+Selection, in order:
+
+1. `.provider("<id>")` — forces exactly that adapter, or `Unavailable` if it is not installed.
+2. `.preferredProviders(listOf(…))` — the first of those ids that is available wins. Unlike
+   `.provider` this never fails on its own; if none are installed, selection continues below.
+3. A dedicated provider (LiteBans/AdvancedBan/LibertyBans) outranks EssentialsX, which outranks
+   vanilla. Two dedicated providers give `BridgeStartResult.Conflict`; ties inside a tier are broken
+   by id, never by classpath order.
+
+Ids: `litebans`, `advancedban`, `libertybans`, `essentialsx`, `vanilla`.
+
+**An adapter you did not bundle can never be selected.** Providers are discovered with
+`ServiceLoader`, so a server running EssentialsX only gets the EssentialsX behaviour if you shipped
+`punishbridge-provider-essentialsx`; otherwise the bridge falls through to vanilla, which has no
+mute or warning. A plugin that is installed but *disabled* is skipped the same way. Both cases are
+named in the startup log — check it before assuming a provider was picked:
+
+```
+PunishBridge skipped litebans: the backing plugin is missing or disabled
+PunishBridge selected Paper/Vanilla (…) with 4 capabilities, out of the available adapters vanilla
+```
 
 ---
 

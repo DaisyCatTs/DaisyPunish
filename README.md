@@ -181,10 +181,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full contributor workflow.
 
 - **`BridgeStartResult.Unavailable("No punishment provider is available")`** — the plugin is disabled, or
   you forced `.provider(id)` for a provider that isn't installed. Vanilla is always available otherwise.
-- **`BridgeStartResult.Conflict`** — two dedicated providers are installed; pick one with `.provider(...)`.
-- **Mute returns `Unsupported`** — no mute-capable provider is installed (vanilla can't mute). Install
-  LiteBans/AdvancedBan/LibertyBans/EssentialsX.
-- **Provider not detected** — add it to `softdepend` in your `plugin.yml` so it loads before yours.
+- **`BridgeStartResult.Conflict`** — two dedicated providers are installed; pick one with `.provider(...)`,
+  or set an ordered `.preferredProviders(...)` so startup resolves it on its own.
+- **Mute or warning returns `Unsupported`** — no capable provider was *selected*. Either none is
+  installed, or the punishment plugin is installed but you did not bundle its adapter module, so
+  `ServiceLoader` never saw it and the bridge fell through to vanilla. The startup log names the
+  adapters that were available and the ones it skipped.
+- **Provider not detected** — bundle its `punishbridge-provider-*` module, and add the plugin to
+  `softdepend` in your `plugin.yml` so it loads before yours.
 - **Only one provider works after shading** — you're missing `mergeServiceFiles()` in your `shadowJar`.
 - **`NoClassDefFoundError` for Kotlin/coroutines at runtime** — bundle `kotlin-stdlib` and
   `kotlinx-coroutines-core` in your plugin (don't relocate them).
