@@ -1,6 +1,7 @@
 package io.github.daisycatts.punishbridge.provider.litebans
 
 import io.github.daisycatts.punishbridge.BroadcastPolicy
+import io.github.daisycatts.punishbridge.PunishmentActor
 import io.github.daisycatts.punishbridge.PunishmentDuration
 import io.github.daisycatts.punishbridge.PunishmentKind
 import io.github.daisycatts.punishbridge.PunishmentReference
@@ -17,6 +18,48 @@ import java.time.Duration
 import java.util.UUID
 
 class LiteBansCommandTest {
+    @Test
+    fun `a punishment names who asked for it, since LiteBans records the console`() {
+        // LiteBans attributes a command-dispatched punishment to whoever ran it, which is always the
+        // console here. Without this, a Discord button and a real console ban are indistinguishable
+        // in LiteBans' own history and in /checkban.
+        val request =
+            PunishmentRequest(
+                PunishmentKind.BAN,
+                PunishmentTarget.Player(UUID.randomUUID(), "Griefer"),
+                actor = PunishmentActor.Player(UUID.randomUUID(), "Daisy"),
+                reason = "Filtered content",
+            )
+
+        assertEquals("ban Griefer perm Filtered content (issued by Daisy)", request.toLiteBansCommand())
+    }
+
+    @Test
+    fun `an automated punishment names the component`() {
+        val request =
+            PunishmentRequest(
+                PunishmentKind.WARNING,
+                PunishmentTarget.Player(UUID.randomUUID(), "Griefer"),
+                actor = PunishmentActor.System("DaisyFilter"),
+                reason = "Escalation threshold reached",
+            )
+
+        assertEquals("warn Griefer Escalation threshold reached (issued by DaisyFilter)", request.toLiteBansCommand())
+    }
+
+    @Test
+    fun `a genuine console punishment is not annotated`() {
+        // Console really is the executor, so saying it twice would be noise in every broadcast.
+        val request =
+            PunishmentRequest(
+                PunishmentKind.KICK,
+                PunishmentTarget.Player(UUID.randomUUID(), "Griefer"),
+                reason = "Filtered content",
+            )
+
+        assertEquals("kick Griefer Filtered content", request.toLiteBansCommand())
+    }
+
     @Test
     fun `uses a canonical IP without InetAddress slash prefix`() {
         val request =

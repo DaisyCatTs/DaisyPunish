@@ -199,9 +199,39 @@ public class LiteBansProvider(
  */
 private fun BroadcastPolicy.liteBansFlag(): String = if (this == BroadcastPolicy.SILENT) " -s" else ""
 
+/**
+ * Who asked for this, carried in the reason because LiteBans offers nowhere else to put it.
+ *
+ * Punishments are issued by dispatching a command as the console, so LiteBans records the console as
+ * the executor — every punishment from a GUI, a Discord button or any automation looked identical to
+ * one an operator typed at the server terminal, and its own history could not tell them apart.
+ *
+ * There is no supported way to change that. LiteBans' commands take `-s`, `-S`, `-p` and `-g` and no
+ * executor flag, and `litebans.api` is read-only for punishments: `Entry` has getters only and
+ * `Database` exposes no create. The remaining option is writing to LiteBans' private tables through
+ * `Database.prepareStatement`, which is deliberately not done here — a schema that carries no
+ * compatibility guarantee is not something to write to from inside somebody else's paid plugin, and
+ * a silent no-op after an upgrade is worse than the problem.
+ *
+ * So the name goes where a human will actually read it: `/checkban`, the history GUI and the
+ * broadcast all show the reason. "issued by" rather than "by", because the broadcast already says
+ * "by Console" and the two must not read as contradicting each other.
+ *
+ * Every other provider attributes properly — AdvancedBan takes an operator name, EssentialsX a
+ * controller, LibertyBans an operator — so this is LiteBans' limitation, not the bridge's.
+ */
+private fun PunishmentActor.liteBansAttribution(): String =
+    when (this) {
+        // Genuinely the console; saying so twice would be noise.
+        PunishmentActor.Console -> ""
+        is PunishmentActor.Player -> " (issued by $username)"
+        is PunishmentActor.System -> " (issued by $componentName)"
+    }
+
 internal fun PunishmentRequest.toLiteBansCommand(): String {
     val targetValue = target.commandTarget()
     val flag = broadcast.liteBansFlag()
+    val attributedReason = reason + actor.liteBansAttribution()
     val durationValue =
         when (val value = duration) {
             PunishmentDuration.Permanent -> "perm"
@@ -209,19 +239,19 @@ internal fun PunishmentRequest.toLiteBansCommand(): String {
         }
     return when (kind) {
         PunishmentKind.BAN ->
-            "${if (target is PunishmentTarget.Player) "ban" else "ipban"}$flag $targetValue $durationValue $reason"
+            "${if (target is PunishmentTarget.Player) "ban" else "ipban"}$flag $targetValue $durationValue $attributedReason"
         PunishmentKind.MUTE ->
-            "${if (target is PunishmentTarget.Player) "mute" else "ipmute"}$flag $targetValue $durationValue $reason"
+            "${if (target is PunishmentTarget.Player) "mute" else "ipmute"}$flag $targetValue $durationValue $attributedReason"
         // Duration only when one was actually asked for. LiteBans treats it as optional on /warn and
         // applies its own configured default when it is absent — passing "perm" instead produced
         // "you have been warned permanently", which is not what issuing a plain warning means.
         PunishmentKind.WARNING ->
             if (duration is PunishmentDuration.Temporary) {
-                "warn$flag $targetValue $durationValue $reason"
+                "warn$flag $targetValue $durationValue $attributedReason"
             } else {
-                "warn$flag $targetValue $reason"
+                "warn$flag $targetValue $attributedReason"
             }
-        PunishmentKind.KICK -> "kick$flag $targetValue $reason"
+        PunishmentKind.KICK -> "kick$flag $targetValue $attributedReason"
     }
 }
 
