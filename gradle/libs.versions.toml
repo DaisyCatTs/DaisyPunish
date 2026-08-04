@@ -5,6 +5,7 @@ paper = "1.21.11-R0.1-SNAPSHOT"
 litebans = "0.6.1"
 advancedban = "v2.3.0"
 libertybans = "1.1.3"
+daisystaff = "1.0.0"
 essentialsx = "2.22.0"
 junit = "6.0.2"
 mockito = "5.23.0"
@@ -24,6 +25,7 @@ litebans-api = { module = "com.gitlab.ruany:LiteBansAPI", version.ref = "liteban
 advancedban-core = { module = "com.github.DevLeoko.AdvancedBan:AdvancedBan-Core", version.ref = "advancedban" }
 advancedban-bukkit = { module = "com.github.DevLeoko.AdvancedBan:AdvancedBan-Bukkit", version.ref = "advancedban" }
 libertybans-api = { module = "space.arim.libertybans:bans-api", version.ref = "libertybans" }
+daisystaff-api = { module = "com.github.DaisyCatTs:daisystaff-api", version.ref = "daisystaff" }
 essentialsx = { module = "net.essentialsx:EssentialsX", version.ref = "essentialsx" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }

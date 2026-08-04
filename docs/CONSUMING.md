@@ -68,7 +68,7 @@ dependencies {
     implementation("io.github.daisycatts:punishbridge-provider-litebans:2.0.0")
     implementation("io.github.daisycatts:punishbridge-provider-advancedban:2.0.0")
     implementation("io.github.daisycatts:punishbridge-provider-essentialsx:2.0.0")
-    // implementation("io.github.daisycatts:punishbridge-provider-libertybans:2.0.0") // AGPL
+    // implementation("io.github.daisycatts:punishbridge-provider-libertybans:2.0.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 }
@@ -96,8 +96,8 @@ dependencies {
 Use the same tag (e.g. `v2.0.0`, or a commit hash) on every module so versions stay aligned.
 
 > **Licensing:** `punishbridge-paper`, `-api`, `-testkit`, `-provider-litebans` are **Apache-2.0**.
-> `-provider-advancedban` and `-provider-essentialsx` are **GPL-3.0**; `-provider-libertybans` is
-> **AGPL-3.0**. Bundling a GPL/AGPL adapter affects your plugin's license obligations.
+> Every module here is Apache-2.0, adapters included, so any of them may be bundled in a
+> proprietary plugin. See [module licensing](LICENSES/README.md).
 
 ---
 
@@ -361,8 +361,8 @@ fun close()
 ```
 
 **`PaperPunishmentBridge.builder(plugin)`** → `Builder`:
-`provider(id: String?)`, `currentServer(name: String)`, `operationTimeout(Duration)`,
-`clock(Clock)`, `build(): BridgeStartResult`.
+`provider(id: String?)`, `preferredProviders(ids: List<String>)`, `currentServer(name: String)`,
+`operationTimeout(Duration)`, `clock(Clock)`, `build(): BridgeStartResult`.
 
 **`BridgeStartResult`** = `Ready(bridge)` | `Conflict(providerIds: List<String>)` |
 `Unavailable(reason: String)` | `Failed(providerId: String?, message: String, cause: Throwable)`.
@@ -395,6 +395,8 @@ sealed PunishmentScope:
     Global                       // object
     NamedServer(name: String)
 
+enum BroadcastPolicy { NORMAL, SILENT }
+
 PunishmentRequest(
     kind: PunishmentKind,
     target: PunishmentTarget,
@@ -402,12 +404,14 @@ PunishmentRequest(
     reason: String,
     duration: PunishmentDuration = PunishmentDuration.Permanent,
     scope: PunishmentScope = PunishmentScope.CurrentServer,
+    broadcast: BroadcastPolicy = BroadcastPolicy.NORMAL,
 )
 
 sealed RevocationSelector:
     ByReference(reference: PunishmentReference)
     ByTarget(target: PunishmentTarget, kind: PunishmentKind, scope: PunishmentScope = CurrentServer)
-RevocationRequest(selector: RevocationSelector, actor: PunishmentActor = Console, reason: String? = null)
+RevocationRequest(selector: RevocationSelector, actor: PunishmentActor = Console, reason: String? = null,
+                  broadcast: BroadcastPolicy = BroadcastPolicy.NORMAL)
 
 PunishmentQuery(target: PunishmentTarget, kinds: Set<PunishmentKind>, scope: PunishmentScope = CurrentServer)
 
@@ -422,12 +426,33 @@ enum DataFidelity { COMPLETE, PARTIAL }
 
 **Capability introspection** (check before acting, to avoid `Unsupported`):
 ```kotlin
-val canMute = punishments.capabilities.supports(
+// What may this provider be asked to do at all? Use it to build the moderation UI.
+val offerable = punishments.capabilities.supportedKinds(PunishmentOperation.ISSUE)
+// e.g. vanilla -> [BAN, KICK]; EssentialsX -> [BAN, KICK, MUTE]; LiteBans -> all four
+
+// Will this exact request be accepted? The bridge gates on the same derivation, so a `true`
+// here means `issue` will not come back Unsupported.
+val request = PunishmentRequest(PunishmentKind.MUTE, target, reason = "Spam")
+if (punishments.capabilities.supports(request)) punishments.issue(request)
+
+// The same overload exists for RevocationRequest and PunishmentQuery. A ByReference revocation
+// reports `true` unless it is silent — only the provider can tell whether it owns that reference,
+// but whether it can suppress the broadcast is knowable up front.
+
+// Can this provider punish without announcing it, for any kind at all?
+val canOfferSilentToggle = punishments.capabilities.supportsSilent(PunishmentOperation.ISSUE)
+
+// Or build the capability by hand, ignoring duration/scope:
+val canMuteSomehow = punishments.capabilities.supports(
     CapabilityRequest(PunishmentOperation.ISSUE, PunishmentKind.MUTE, TargetKind.PLAYER),
 )
 // PunishmentOperation { ISSUE, REVOKE, QUERY, OBSERVE_EXTERNAL }
 // TargetKind { PLAYER, ADDRESS, PLAYER_AND_ADDRESS }
 ```
+
+`supportedKinds` ignores target, duration, and scope, so it can say `MUTE` for a provider that
+still refuses a *temporary* mute of an *address*. Use it to decide what to show; use
+`supports(request)` to decide whether to act.
 
 **Validation** (an invalid request returns `BridgeOutcome.Rejected`):
 usernames must match `^[A-Za-z0-9_]{1,16}$`; `reason` is required, non-blank, ≤255 chars, no
@@ -437,17 +462,35 @@ control characters; kicks cannot have a duration; a temporary duration must be p
 
 ## 10. Provider capability matrix
 
-| Provider | Ban | Mute | Warning | Kick | External events |
-| --- | --- | --- | --- | --- | --- |
-| LiteBans | full (writes `Accepted`) | full (writes `Accepted`) | issue/revoke/query | issue | partial, local |
-| AdvancedBan | full | full | full | issue | authoritative, local |
-| LibertyBans | full | full | full | issue | authoritative, local |
-| EssentialsX | native/Paper | full | unsupported | Paper | mute authoritative; ban/kick bridge-only |
-| Vanilla Paper | full | unsupported | unsupported | issue | bridge-only |
+| Provider | Ban | Mute | Warning | Kick | External events | Silent |
+| --- | --- | --- | --- | --- | --- | --- |
+| LiteBans | full (writes `Accepted`) | full (writes `Accepted`) | issue/revoke/query | issue | partial, local | `-s` flag |
+| AdvancedBan | full | full | full | issue | authoritative, local | native |
+| LibertyBans | full | full | full | issue | authoritative, local | native |
+| EssentialsX | native/Paper | full | unsupported | Paper | mute authoritative; ban/kick bridge-only | never announces |
+| Vanilla Paper | full | unsupported | unsupported | issue | bridge-only | never announces |
 
-Selection: a dedicated provider (LiteBans/AdvancedBan/LibertyBans) outranks EssentialsX, which
-outranks vanilla. If two dedicated providers are installed you get `BridgeStartResult.Conflict`
-unless you call `.provider("<id>")` (ids: `litebans`, `advancedban`, `libertybans`, `essentialsx`, `vanilla`).
+Selection, in order:
+
+1. `.provider("<id>")` — forces exactly that adapter, or `Unavailable` if it is not installed.
+2. `.preferredProviders(listOf(…))` — the first of those ids that is available wins. Unlike
+   `.provider` this never fails on its own; if none are installed, selection continues below.
+3. A dedicated provider (LiteBans/AdvancedBan/LibertyBans) outranks EssentialsX, which outranks
+   vanilla. Two dedicated providers give `BridgeStartResult.Conflict`; ties inside a tier are broken
+   by id, never by classpath order.
+
+Ids: `litebans`, `advancedban`, `libertybans`, `essentialsx`, `vanilla`.
+
+**An adapter you did not bundle can never be selected.** Providers are discovered with
+`ServiceLoader`, so a server running EssentialsX only gets the EssentialsX behaviour if you shipped
+`punishbridge-provider-essentialsx`; otherwise the bridge falls through to vanilla, which has no
+mute or warning. A plugin that is installed but *disabled* is skipped the same way. Both cases are
+named in the startup log — check it before assuming a provider was picked:
+
+```
+PunishBridge skipped litebans: the backing plugin is missing or disabled
+PunishBridge selected Paper/Vanilla (…) with 4 capabilities, out of the available adapters vanilla
+```
 
 ---
 
@@ -456,6 +499,15 @@ unless you call `.provider("<id>")` (ids: `litebans`, `advancedban`, `libertyban
 - **PunishBridge issues punishments; it does not enforce mutes.** The installed provider enforces
   the mute (blocks chat). With no provider, **vanilla has no mute**, so mute returns `Unsupported`.
   Your filter should still cancel the message itself; the mute is the follow-up sanction.
+- **A silent request is never quietly broadcast.** Set `broadcast = BroadcastPolicy.SILENT` to
+  suppress the provider's public announcement — the right default for an automated, content-triggered
+  sanction, which otherwise republishes the incident to everyone who just saw it. If the active
+  provider cannot suppress its announcement the request is refused before it reaches the provider:
+  `Unsupported` for an issue or a by-target revocation, `Rejected` for a by-reference revocation.
+  Nothing is punished and nothing is announced, so handle those outcomes — do not retry loudly by
+  accident. Check first with `capabilities.supports(request)` or `capabilities.supportsSilent(op)`.
+  On vanilla and EssentialsX silence is free (they never announce) but so is its opposite: those
+  adapters cannot broadcast even when you ask for `NORMAL`.
 - **`Accepted` ≠ `Success`.** LiteBans writes go through console commands, so a successful write is
   `BridgeOutcome.Accepted` (dispatched); the matching `PunishmentApplied` event arrives when LiteBans
   confirms it. Treat `Accepted` as "issued."

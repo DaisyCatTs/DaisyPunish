@@ -67,6 +67,7 @@ public data class PunishmentRequest(
     public val reason: String,
     public val duration: PunishmentDuration = PunishmentDuration.Permanent,
     public val scope: PunishmentScope = PunishmentScope.CurrentServer,
+    public val broadcast: BroadcastPolicy = BroadcastPolicy.NORMAL,
 )
 
 public sealed interface RevocationSelector {
@@ -85,6 +86,7 @@ public data class RevocationRequest(
     public val selector: RevocationSelector,
     public val actor: PunishmentActor = PunishmentActor.Console,
     public val reason: String? = null,
+    public val broadcast: BroadcastPolicy = BroadcastPolicy.NORMAL,
 )
 
 public data class PunishmentQuery(

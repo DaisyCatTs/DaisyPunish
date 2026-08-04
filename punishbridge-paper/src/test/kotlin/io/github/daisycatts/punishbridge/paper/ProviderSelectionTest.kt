@@ -77,11 +77,106 @@ class ProviderSelectionTest {
         ready.bridge.close()
     }
 
+    @Test
+    fun `a tie inside a tier does not depend on discovery order`() {
+        val factories =
+            listOf(
+                FakeFactory("zebra", ProviderTier.FALLBACK),
+                FakeFactory("essentialsx", ProviderTier.FALLBACK),
+            )
+
+        listOf(factories, factories.reversed()).forEach { ordering ->
+            val result = PaperPunishmentBridge.builder(plugin).providerFactories(ordering).build()
+
+            val ready = assertInstanceOf(BridgeStartResult.Ready::class.java, result)
+            assertEquals("essentialsx", ready.bridge.provider.id)
+            ready.bridge.close()
+        }
+    }
+
+    @Test
+    fun `a preferred provider resolves a dedicated conflict`() {
+        val result =
+            PaperPunishmentBridge
+                .builder(plugin)
+                .preferredProviders(listOf("advancedban", "litebans"))
+                .providerFactories(
+                    listOf(
+                        FakeFactory("libertybans", ProviderTier.DEDICATED),
+                        FakeFactory("litebans", ProviderTier.DEDICATED),
+                    ),
+                ).build()
+
+        val ready = assertInstanceOf(BridgeStartResult.Ready::class.java, result)
+        assertEquals("litebans", ready.bridge.provider.id)
+        ready.bridge.close()
+    }
+
+    @Test
+    fun `an uninstalled preference falls back to the tier rules instead of failing`() {
+        val result =
+            PaperPunishmentBridge
+                .builder(plugin)
+                .preferredProviders(listOf("advancedban"))
+                .providerFactories(
+                    listOf(
+                        FakeFactory("essentialsx", ProviderTier.FALLBACK),
+                        FakeFactory("litebans", ProviderTier.DEDICATED),
+                    ),
+                ).build()
+
+        val ready = assertInstanceOf(BridgeStartResult.Ready::class.java, result)
+        assertEquals("litebans", ready.bridge.provider.id)
+        ready.bridge.close()
+    }
+
+    @Test
+    fun `a provider whose plugin is disabled is skipped, not selected`() {
+        val result =
+            PaperPunishmentBridge
+                .builder(plugin)
+                .providerFactories(
+                    listOf(
+                        FakeFactory("litebans", ProviderTier.DEDICATED, available = false),
+                        FakeFactory("vanilla", ProviderTier.SYSTEM),
+                    ),
+                ).build()
+
+        val ready = assertInstanceOf(BridgeStartResult.Ready::class.java, result)
+        assertEquals("vanilla", ready.bridge.provider.id)
+        ready.bridge.close()
+    }
+
+    @Test
+    fun `a factory that throws while probing does not break startup`() {
+        val result =
+            PaperPunishmentBridge
+                .builder(plugin)
+                .providerFactories(
+                    listOf(
+                        object : PaperPunishmentProviderFactory {
+                            override val id: String = "broken"
+                            override val tier: ProviderTier = ProviderTier.DEDICATED
+
+                            override fun isAvailable(plugin: Plugin): Boolean = error("probe exploded")
+
+                            override fun create(context: PaperProviderContext): PaperPunishmentProvider = error("must not be created")
+                        },
+                        FakeFactory("vanilla", ProviderTier.SYSTEM),
+                    ),
+                ).build()
+
+        val ready = assertInstanceOf(BridgeStartResult.Ready::class.java, result)
+        assertEquals("vanilla", ready.bridge.provider.id)
+        ready.bridge.close()
+    }
+
     private class FakeFactory(
         override val id: String,
         override val tier: ProviderTier,
+        private val available: Boolean = true,
     ) : PaperPunishmentProviderFactory {
-        override fun isAvailable(plugin: Plugin): Boolean = true
+        override fun isAvailable(plugin: Plugin): Boolean = available
 
         override fun create(context: PaperProviderContext): PaperPunishmentProvider = FakeProvider(id, tier)
     }

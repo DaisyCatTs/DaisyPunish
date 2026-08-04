@@ -36,6 +36,7 @@ include(
     "punishbridge-provider-advancedban",
     "punishbridge-provider-essentialsx",
     "punishbridge-provider-libertybans",
+    "punishbridge-provider-daisystaff",
     "punishbridge-testkit",
     "punishbridge-bom",
     "samples:embedded-paper",

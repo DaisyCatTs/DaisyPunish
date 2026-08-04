@@ -3,6 +3,7 @@ package io.github.daisycatts.punishbridge.paper.vanilla
 import com.destroystokyo.paper.profile.PlayerProfile
 import io.github.daisycatts.punishbridge.BridgeEvent
 import io.github.daisycatts.punishbridge.BridgeOutcome
+import io.github.daisycatts.punishbridge.BroadcastPolicy
 import io.github.daisycatts.punishbridge.Capability
 import io.github.daisycatts.punishbridge.DataFidelity
 import io.github.daisycatts.punishbridge.DurationMode
@@ -28,6 +29,7 @@ import io.github.daisycatts.punishbridge.RevocationRequest
 import io.github.daisycatts.punishbridge.RevocationSelector
 import io.github.daisycatts.punishbridge.ScopeMode
 import io.github.daisycatts.punishbridge.TargetKind
+import io.github.daisycatts.punishbridge.capabilityRequest
 import io.github.daisycatts.punishbridge.paper.AbstractPaperProvider
 import io.github.daisycatts.punishbridge.paper.PaperProviderContext
 import io.github.daisycatts.punishbridge.paper.ProviderIds
@@ -64,7 +66,10 @@ public class VanillaProvider(
             when (request.kind) {
                 PunishmentKind.BAN -> context.onServerThread { issueBan(request) }
                 PunishmentKind.KICK -> context.onServerThread { kick(request) }
-                else -> error("Unsupported capability reached vanilla provider")
+                // Paper has no mute or warning concept. Reachable when another provider delegates
+                // its non-native kinds here, so answer honestly instead of throwing.
+                PunishmentKind.MUTE, PunishmentKind.WARNING ->
+                    return@runProviderOperation BridgeOutcome.Unsupported(request.capabilityRequest())
             }
             context.emit(
                 BridgeEvent.PunishmentApplied(
@@ -82,7 +87,11 @@ public class VanillaProvider(
     override suspend fun revoke(request: RevocationRequest): BridgeOutcome<RevocationReceipt> =
         runProviderOperation("revoke punishment") {
             val correlationId = UUID.randomUUID()
-            val count = context.onServerThread { revokeInternal(request.selector) }
+            val count =
+                context.onServerThread { revokeInternal(request.selector) }
+                    ?: return@runProviderOperation BridgeOutcome.Rejected(
+                        "Paper's ban lists cannot revoke ${request.selector.describe()}",
+                    )
             context.emit(
                 BridgeEvent.PunishmentRevoked(
                     descriptor.id,
@@ -127,47 +136,49 @@ public class VanillaProvider(
         player.kick(Component.text(request.reason))
     }
 
-    private fun revokeInternal(selector: RevocationSelector): Int =
+    /** Returns the number of entries pardoned, or `null` when the selector names nothing Paper owns. */
+    private fun revokeInternal(selector: RevocationSelector): Int? =
         when (selector) {
             is RevocationSelector.ByReference -> revokeReference(selector.reference)
             is RevocationSelector.ByTarget -> revokeTarget(selector)
         }
 
-    private fun revokeReference(reference: PunishmentReference): Int {
+    private fun revokeReference(reference: PunishmentReference): Int? {
         val parts = reference.externalId.split(':', limit = 2)
-        if (parts.size != 2) return 0
+        if (parts.size != 2) return null
         return when (parts[0]) {
             "profile" -> {
-                val uuid = runCatching { UUID.fromString(parts[1]) }.getOrNull() ?: return 0
-                profileBans().pardon(context.plugin.server.createProfile(uuid))
-                1
+                val uuid = runCatching { UUID.fromString(parts[1]) }.getOrNull() ?: return null
+                pardonProfile(context.plugin.server.createProfile(uuid))
             }
             "ip" -> {
-                val address = runCatching { InetAddress.getByName(parts[1]) }.getOrNull() ?: return 0
-                ipBans().pardon(address)
-                1
+                val address = runCatching { InetAddress.getByName(parts[1]) }.getOrNull() ?: return null
+                pardonAddress(address)
             }
-            else -> 0
+            else -> null
         }
     }
 
-    private fun revokeTarget(selector: RevocationSelector.ByTarget): Int {
-        if (selector.kind != PunishmentKind.BAN) return 0
+    private fun revokeTarget(selector: RevocationSelector.ByTarget): Int? {
+        if (selector.kind != PunishmentKind.BAN) return null
         return when (val target = selector.target) {
-            is PunishmentTarget.Player -> {
-                profileBans().pardon(profile(target))
-                1
-            }
-            is PunishmentTarget.Address -> {
-                ipBans().pardon(target.address)
-                1
-            }
-            is PunishmentTarget.PlayerAndAddress -> {
-                profileBans().pardon(profile(target))
-                ipBans().pardon(target.address)
-                2
-            }
+            is PunishmentTarget.Player -> pardonProfile(profile(target))
+            is PunishmentTarget.Address -> pardonAddress(target.address)
+            is PunishmentTarget.PlayerAndAddress -> pardonProfile(profile(target)) + pardonAddress(target.address)
         }
+    }
+
+    /** Pardons only when a ban is actually present, so the receipt count is not an optimistic guess. */
+    private fun pardonProfile(profile: PlayerProfile): Int {
+        if (getProfileBan(profile) == null) return 0
+        profileBans().pardon(profile)
+        return 1
+    }
+
+    private fun pardonAddress(address: InetAddress): Int {
+        if (ipBans().getBanEntry(address) == null) return 0
+        ipBans().pardon(address)
+        return 1
     }
 
     private fun findBans(query: PunishmentQuery): List<PunishmentRecord> {
@@ -218,6 +229,15 @@ public class VanillaProvider(
     override fun close(): Unit = Unit
 
     private companion object {
+        /**
+         * Paper has no punishment broadcast to suppress: this adapter writes to `BanList` and calls
+         * `Player#kick` directly, never `/ban` or `/kick`, so the vanilla announcement those commands
+         * produce never happens. Both policies therefore behave identically — which also means this
+         * adapter cannot produce a public announcement when one is wanted. A kick still emits the
+         * ordinary "left the game" quit message, the same as any disconnect; it names no reason.
+         */
+        val eitherPolicy: Set<BroadcastPolicy> = setOf(BroadcastPolicy.NORMAL, BroadcastPolicy.SILENT)
+
         fun buildCapabilities(): Set<Capability> {
             val banTargets = setOf(TargetKind.PLAYER, TargetKind.ADDRESS, TargetKind.PLAYER_AND_ADDRESS)
             val kickTargets = setOf(TargetKind.PLAYER, TargetKind.PLAYER_AND_ADDRESS)
@@ -229,7 +249,7 @@ public class VanillaProvider(
                 kind: PunishmentKind,
                 targets: Set<TargetKind>,
                 durationModes: Set<DurationMode>,
-            ): Capability = Capability(operation, kind, targets, durationModes, currentOnly, EventFidelity.BRIDGE_ONLY)
+            ): Capability = Capability(operation, kind, targets, durationModes, currentOnly, EventFidelity.BRIDGE_ONLY, eitherPolicy)
 
             return buildSet {
                 for (operation in setOf(PunishmentOperation.ISSUE, PunishmentOperation.REVOKE, PunishmentOperation.QUERY)) {
@@ -240,6 +260,12 @@ public class VanillaProvider(
         }
     }
 }
+
+private fun RevocationSelector.describe(): String =
+    when (this) {
+        is RevocationSelector.ByReference -> "the reference '${reference.externalId}'"
+        is RevocationSelector.ByTarget -> "a ${kind.name.lowercase()} by target"
+    }
 
 private fun PunishmentRequest.expiry(now: Instant): Instant? =
     when (val requestedDuration = duration) {
