@@ -9,12 +9,6 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        // DaisyStaff publishes cat.daisy:daisystaff-api. Until it is on a public repository,
-        // the adapter resolves it from a local install. Replace this with the real coordinate
-        // before releasing punishbridge-provider-daisystaff.
-        mavenLocal {
-            content { includeGroup("cat.daisy") }
-        }
         mavenCentral()
         maven("https://repo.papermc.io/repository/maven-public/")
         maven("https://jitpack.io")

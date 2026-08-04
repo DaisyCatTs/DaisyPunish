@@ -25,7 +25,7 @@ litebans-api = { module = "com.gitlab.ruany:LiteBansAPI", version.ref = "liteban
 advancedban-core = { module = "com.github.DevLeoko.AdvancedBan:AdvancedBan-Core", version.ref = "advancedban" }
 advancedban-bukkit = { module = "com.github.DevLeoko.AdvancedBan:AdvancedBan-Bukkit", version.ref = "advancedban" }
 libertybans-api = { module = "space.arim.libertybans:bans-api", version.ref = "libertybans" }
-daisystaff-api = { module = "cat.daisy:daisystaff-api", version.ref = "daisystaff" }
+daisystaff-api = { module = "com.github.DaisyCatTs:daisystaff-api", version.ref = "daisystaff" }
 essentialsx = { module = "net.essentialsx:EssentialsX", version.ref = "essentialsx" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
